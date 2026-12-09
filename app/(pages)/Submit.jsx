@@ -11,6 +11,7 @@ import { TitleCard } from '../../appDesign/cards';
 import { AppButton } from '../../appDesign/button';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import { supabase } from '../../lib/supabase';
+import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
 import { useAppTheme } from '../../logic/ThemeProvider';
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -52,11 +53,9 @@ const SubmitForm = () => {
 
     const fetchManifest = async () => {
         try {
-            const MANIFEST_URL = 'https://raw.githubusercontent.com/oceanmallik/DIUNotesBuddyDATABASE/main/manifest.json';
-            const response = await fetch(MANIFEST_URL);
-            if (!response.ok) throw new Error('Failed to fetch the database.');
-            const data = await response.json();
-            setManifest(data);
+            const { subjects, submissions } = await fetchSubjectsAndSubmissions();
+            const tree = buildCurriculumTree(subjects, submissions);
+            setManifest(tree);
         } catch (err) {
             Alert.alert("Connection Error", "Could not load the subjects database. Please check your internet connection.");
         } finally {
@@ -163,10 +162,11 @@ const SubmitForm = () => {
 
     const formatSubject = (sub) => {
         if (!sub) return null;
-        if (sub.id.toLowerCase() === sub.title.toLowerCase()) {
+        const code = sub.courseCode || sub.id;
+        if (!code || code.toLowerCase() === sub.title.toLowerCase()) {
             return sub.title;
         }
-        return `${sub.id.toUpperCase()}: ${sub.title}`;
+        return `${code.toUpperCase()}: ${sub.title}`;
     };
 
     const openSubjPicker = () => {
@@ -266,7 +266,7 @@ const SubmitForm = () => {
                             <AppButton title="Go to Login" onPress={() => router.push('/login')} style={{ marginTop: 20, borderRadius: 16, width: '100%' }} />
                         </View>
                     ) : isFetchingData ? (
-                        <BentoLoader text="Syncing curriculum from GitHub..." />
+                        <BentoLoader text="Syncing curriculum..." />
                     ) : success ? (
                         <View style={[styles.successBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <IconCheck color="#00E676" size={40} />

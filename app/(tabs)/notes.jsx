@@ -1,6 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconPlus, IconRefresh, IconSend, IconSearch } from '@tabler/icons-react-native';
+import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconSend, IconSearch } from '@tabler/icons-react-native';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
@@ -11,6 +9,7 @@ import { triggerAccordionAnimation } from '../../appDesign/animations.js';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import { Mountain, Tree } from '../../appDesign/texts.js';
 import { useAppTheme } from '../../logic/ThemeProvider';
+import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -127,9 +126,9 @@ const YearAccordion = ({ year, deptId, expandedYear, toggleYear, expandedSemeste
     const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.98, useNativeDriver: true }).start();
     const handlePressOut = () => Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
 
-    const isAnySemOpen = expandedSemester?.startsWith(`${deptId}-${year.id}`);
-    const openSemId = expandedSemester?.split('-')[2];
-    const openSem = isAnySemOpen ? year.semesters.find(s => s.id === openSemId) : null;
+    const openSem = expandedSemester
+        ? year.semesters.find(s => expandedSemester === `${deptId}-${year.id}-${s.id}`)
+        : null;
     const baseHeight = year.semesters.length * 55;
     const openSemHeight = openSem ? ((openSem.subjects?.length || 0) * 55 + 40) : 0;
     const contentHeight = baseHeight + openSemHeight + 40; 
@@ -289,32 +288,12 @@ const Notes = () => {
             if (isRefresh) setRefreshing(true);
             else setIsLoading(true);
             setError(null);
-            
-            const MANIFEST_URL = `https://raw.githubusercontent.com/oceanmallik/DIUNotesBuddyDATABASE/main/manifest.json?t=${new Date().getTime()}`;
-            
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-            
-            const response = await fetch(MANIFEST_URL, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            
-            if (!response.ok) throw new Error('Failed to connect to the GitHub repository.');
-            
-            const data = await response.json();
-            setManifest(data);
-            // Save to cache for offline use
-            await AsyncStorage.setItem('@cached_manifest', JSON.stringify(data));
+
+            const { subjects, submissions } = await fetchSubjectsAndSubmissions(isRefresh);
+            const tree = buildCurriculumTree(subjects, submissions);
+            setManifest(tree);
         } catch (err) {
-            try {
-                const cached = await AsyncStorage.getItem('@cached_manifest');
-                if (cached) {
-                    setManifest(JSON.parse(cached));
-                    return; // Successfully loaded from cache, don't set error
-                }
-            } catch {
-                // Ignore cache read error
-            }
-            setError(err.message);
+            setError(err?.message || 'Failed to load notes from Supabase.');
         } finally {
             if (isRefresh) setRefreshing(false);
             else setIsLoading(false);

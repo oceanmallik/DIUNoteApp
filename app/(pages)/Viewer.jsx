@@ -7,6 +7,7 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, Dimensi
 import Pdf from 'react-native-pdf';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { OfflineManager } from '../../logic/OfflineManager';
+import { incrementDownloads } from '../../services/notesService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PdfViewer = () => {
@@ -15,6 +16,7 @@ const PdfViewer = () => {
     // expo-router decodes the URL, turning %20 into spaces. Re-encode to fix PDF fetching & OfflineManager matching.
     const url = typeof rawUrl === 'string' ? encodeURI(rawUrl) : rawUrl;
     const title = Array.isArray(params.title) ? params.title[0] : params.title;
+    const submissionId = Array.isArray(params.submissionId) ? params.submissionId[0] : params.submissionId;
     const router = useRouter();
     const { colors } = useAppTheme();
     const insets = useSafeAreaInsets();
@@ -89,6 +91,12 @@ const PdfViewer = () => {
             await AsyncStorage.setItem(getStorageKey(), page.toString());
         } catch (e) {}
     };
+
+    useEffect(() => {
+        if (submissionId) {
+            incrementDownloads(submissionId);
+        }
+    }, [submissionId]);
 
     useEffect(() => {
         if (typeof url === 'string') {

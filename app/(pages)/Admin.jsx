@@ -7,6 +7,7 @@ import { BentoLoader } from '../../appDesign/loader';
 import { Mountain, Tree } from '../../appDesign/texts';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { supabase } from '../../lib/supabase';
+import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
 const AdminDashboard = () => {
@@ -31,13 +32,11 @@ const AdminDashboard = () => {
 
     const fetchManifest = async () => {
         try {
-            const response = await fetch('https://raw.githubusercontent.com/oceanmallik/DIUNotesBuddyDATABASE/main/manifest.json');
-            if (response.ok) {
-                const data = await response.json();
-                setManifest(data);
-            }
+            const { subjects, submissions } = await fetchSubjectsAndSubmissions();
+            const tree = buildCurriculumTree(subjects, submissions);
+            setManifest(tree);
         } catch (err) {
-            console.error("Could not fetch manifest for folder suggestions.");
+            console.error("Could not fetch curriculum for folder suggestions.");
         }
     };
 

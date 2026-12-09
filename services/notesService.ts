@@ -1,0 +1,524 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { R2_PUBLIC_URL, supabase } from './supabase';
+
+const CACHE_SUBJECTS_KEY = '@cached_subjects_v2';
+const CACHE_SUBMISSIONS_KEY = '@cached_submissions_v2';
+
+export type SupportedFileType = 'pdf' | 'c' | 'cpp' | 'py' | 'sql';
+
+export interface SubjectRow {
+  id: string;
+  department: string;
+  year: string;
+  semester: string;
+  course_code: string;
+  subject_name: string;
+  created_at?: string;
+}
+
+export interface SubmissionProfile {
+  full_name: string | null;
+}
+
+export interface SubmissionRow {
+  id: string;
+  user_id: string | null;
+  title: string;
+  course_code: string | null;
+  description: string | null;
+  file_type: SupportedFileType | string;
+  r2_key: string | null;
+  file_size_bytes: number | null;
+  code_content: string | null;
+  is_pinned: boolean | null;
+  upvotes_count: number | null;
+  downloads_count: number | null;
+  created_at: string;
+  department: string | null;
+  year: string | null;
+  semester: string | null;
+  subject: string | null;
+  exam_type: 'Midterm' | 'Final' | string | null;
+  topic: string | null;
+  profiles?: SubmissionProfile | null;
+}
+
+export interface CurriculumSubject {
+  id: string;
+  title: string;
+  courseCode: string;
+  department: string;
+  year: string;
+  semester: string;
+}
+
+export interface CurriculumSemester {
+  id: string;
+  label: string;
+  subjects: CurriculumSubject[];
+}
+
+export interface CurriculumYear {
+  id: string;
+  label: string;
+  semesters: CurriculumSemester[];
+}
+
+export interface CurriculumDepartment {
+  id: string;
+  title: string;
+  years: CurriculumYear[];
+}
+
+export interface CurriculumTree {
+  departments: CurriculumDepartment[];
+}
+
+export interface NoteMaterialItem {
+  id: string;
+  filename: string;
+  title: string;
+  url: string | null;
+  fileType: string;
+  codeContent: string | null;
+  description: string | null;
+  isPinned: boolean;
+  fileSizeBytes: number | null;
+  downloadsCount: number;
+  upvotesCount: number;
+  authorName: string | null;
+  courseCode: string | null;
+  topic: string;
+  examType: string;
+  subjectTitle: string;
+  createdAt: string;
+}
+
+export interface TopicFolder {
+  topic: string;
+  files: NoteMaterialItem[];
+}
+
+export interface SubjectMaterialsData {
+  subject: CurriculumSubject;
+  examTypes: Record<string, TopicFolder[]>;
+}
+
+let memorySubjects: SubjectRow[] | null = null;
+let memorySubmissions: SubmissionRow[] | null = null;
+
+function naturalCompare(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function safeIdSegment(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'item';
+}
+
+/**
+ * Construct a public Cloudflare R2 URL from a relative r2_key.
+ */
+export function buildR2Url(r2Key: string | null | undefined): string | null {
+  if (!r2Key || typeof r2Key !== 'string') return null;
+  const cleanKey = r2Key.trim().replace(/^\/+/, '');
+  if (!cleanKey) return null;
+  return encodeURI(`${R2_PUBLIC_URL}/${cleanKey}`);
+}
+
+export function isCodeFileType(fileType: string | null | undefined): boolean {
+  const normalized = (fileType || '').toLowerCase();
+  return normalized === 'c' || normalized === 'cpp' || normalized === 'py' || normalized === 'sql';
+}
+
+export function getFileTypeLabel(fileType: string | null | undefined): string {
+  switch ((fileType || '').toLowerCase()) {
+    case 'pdf':
+      return 'PDF';
+    case 'c':
+      return 'C';
+    case 'cpp':
+      return 'C++';
+    case 'py':
+      return 'Python';
+    case 'sql':
+      return 'SQL';
+    default:
+      return (fileType || 'FILE').toUpperCase();
+  }
+}
+
+export function formatFileSize(bytes: number | null | undefined): string | null {
+  if (typeof bytes !== 'number' || Number.isNaN(bytes) || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Silently increment the download/open counter for a submission via Supabase RPC.
+ */
+export async function incrementDownloads(submissionId: string | null | undefined): Promise<void> {
+  if (!submissionId) return;
+  try {
+    await supabase.rpc('increment_downloads', { sub_id: submissionId });
+  } catch {
+    // Silent background call
+  }
+}
+
+/**
+ * Fetch all subjects and submissions from Supabase with AsyncStorage offline cache fallback.
+ */
+export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise<{
+  subjects: SubjectRow[];
+  submissions: SubmissionRow[];
+}> {
+  if (!forceRefresh && memorySubjects && memorySubmissions) {
+    return { subjects: memorySubjects, submissions: memorySubmissions };
+  }
+
+  try {
+    const [subjectsRes, submissionsRes] = await Promise.all([
+      supabase.from('subjects').select('*'),
+      supabase
+        .from('submissions')
+        .select('*, profiles!submissions_user_id_fkey(full_name)')
+        .order('is_pinned', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (subjectsRes.error) throw new Error(subjectsRes.error.message);
+    if (submissionsRes.error) throw new Error(submissionsRes.error.message);
+
+    const subjects = (subjectsRes.data || []) as SubjectRow[];
+    const submissions = (submissionsRes.data || []) as SubmissionRow[];
+
+    memorySubjects = subjects;
+    memorySubmissions = submissions;
+
+    await Promise.all([
+      AsyncStorage.setItem(CACHE_SUBJECTS_KEY, JSON.stringify(subjects)),
+      AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)),
+    ]).catch(() => {});
+
+    return { subjects, submissions };
+  } catch (err) {
+    try {
+      const [cachedSubjectsRaw, cachedSubmissionsRaw] = await Promise.all([
+        AsyncStorage.getItem(CACHE_SUBJECTS_KEY),
+        AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY),
+      ]);
+
+      if (cachedSubjectsRaw) {
+        const subjects = JSON.parse(cachedSubjectsRaw) as SubjectRow[];
+        const submissions = cachedSubmissionsRaw ? (JSON.parse(cachedSubmissionsRaw) as SubmissionRow[]) : [];
+        memorySubjects = subjects;
+        memorySubmissions = submissions;
+        return { subjects, submissions };
+      }
+    } catch {
+      // Ignore cache read error
+    }
+
+    throw err instanceof Error ? err : new Error('Failed to load notes from Supabase.');
+  }
+}
+
+/**
+ * Fetch submissions only (with cache fallback) for global search.
+ */
+export async function fetchAllSubmissions(forceRefresh = false): Promise<SubmissionRow[]> {
+  if (!forceRefresh && memorySubmissions) {
+    return memorySubmissions;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('submissions')
+      .select('*, profiles!submissions_user_id_fkey(full_name)')
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (error) throw new Error(error.message);
+
+    const submissions = (data || []) as SubmissionRow[];
+    memorySubmissions = submissions;
+
+    await AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)).catch(() => {});
+    return submissions;
+  } catch (err) {
+    try {
+      const cachedRaw = await AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY);
+      if (cachedRaw) {
+        const submissions = JSON.parse(cachedRaw) as SubmissionRow[];
+        memorySubmissions = submissions;
+        return submissions;
+      }
+    } catch {
+      // Ignore cache read error
+    }
+    throw err instanceof Error ? err : new Error('Failed to load submissions.');
+  }
+}
+
+/**
+ * Build Department > Year > Semester > Subject hierarchy from public.subjects,
+ * ensuring all fixed subjects appear even when they have 0 submissions.
+ */
+export function buildCurriculumTree(
+  subjects: SubjectRow[],
+  submissions: SubmissionRow[] = []
+): CurriculumTree {
+  const deptMap = new Map<string, Map<string, Map<string, CurriculumSubject[]>>>();
+
+  const ensureSlot = (deptName: string, yearName: string, semName: string) => {
+    if (!deptMap.has(deptName)) {
+      deptMap.set(deptName, new Map());
+    }
+    const yearMap = deptMap.get(deptName)!;
+    if (!yearMap.has(yearName)) {
+      yearMap.set(yearName, new Map());
+    }
+    const semMap = yearMap.get(yearName)!;
+    if (!semMap.has(semName)) {
+      semMap.set(semName, []);
+    }
+    return semMap.get(semName)!;
+  };
+
+  for (const row of subjects) {
+    const dept = (row.department || 'General').trim();
+    const year = (row.year || 'General').trim();
+    const sem = (row.semester || 'General').trim();
+    const list = ensureSlot(dept, year, sem);
+
+    list.push({
+      id: row.id,
+      title: row.subject_name,
+      courseCode: row.course_code,
+      department: dept,
+      year,
+      semester: sem,
+    });
+  }
+
+  // Include any orphaned submission subjects that might not yet exist in public.subjects
+  for (const sub of submissions) {
+    const dept = (sub.department || '').trim();
+    const year = (sub.year || '').trim();
+    const sem = (sub.semester || '').trim();
+    const subjName = (sub.subject || '').trim();
+    if (!dept || !year || !sem || !subjName) continue;
+
+    const list = ensureSlot(dept, year, sem);
+    const exists = list.some(
+      (s) => s.title.trim().toLowerCase() === subjName.toLowerCase()
+    );
+    if (!exists) {
+      list.push({
+        id: `virtual_${safeIdSegment(dept)}_${safeIdSegment(year)}_${safeIdSegment(sem)}_${safeIdSegment(subjName)}`,
+        title: subjName,
+        courseCode: sub.course_code || '',
+        department: dept,
+        year,
+        semester: sem,
+      });
+    }
+  }
+
+  const departments: CurriculumDepartment[] = Array.from(deptMap.entries())
+    .sort(([a], [b]) => naturalCompare(a, b))
+    .map(([deptTitle, yearMap]) => {
+      const years: CurriculumYear[] = Array.from(yearMap.entries())
+        .sort(([a], [b]) => naturalCompare(a, b))
+        .map(([yearLabel, semMap]) => {
+          const semesters: CurriculumSemester[] = Array.from(semMap.entries())
+            .sort(([a], [b]) => naturalCompare(a, b))
+            .map(([semLabel, subjList]) => ({
+              id: safeIdSegment(semLabel),
+              label: semLabel,
+              subjects: [...subjList].sort((a, b) =>
+                naturalCompare(a.courseCode || a.title, b.courseCode || b.title)
+              ),
+            }));
+
+          return {
+            id: safeIdSegment(yearLabel),
+            label: yearLabel,
+            semesters,
+          };
+        });
+
+      return {
+        id: safeIdSegment(deptTitle),
+        title: deptTitle,
+        years,
+      };
+    });
+
+  return { departments };
+}
+
+export function mapSubmissionToMaterial(sub: SubmissionRow): NoteMaterialItem {
+  const fileType = (sub.file_type || 'pdf').toLowerCase();
+  const isCode = isCodeFileType(fileType);
+  return {
+    id: sub.id,
+    filename: sub.title,
+    title: sub.title,
+    url: isCode ? null : buildR2Url(sub.r2_key),
+    fileType,
+    codeContent: sub.code_content ?? null,
+    description: sub.description ?? null,
+    isPinned: Boolean(sub.is_pinned),
+    fileSizeBytes: sub.file_size_bytes ?? null,
+    downloadsCount: sub.downloads_count ?? 0,
+    upvotesCount: sub.upvotes_count ?? 0,
+    authorName: sub.profiles?.full_name ?? null,
+    courseCode: sub.course_code ?? null,
+    topic: (sub.topic || 'General').trim() || 'General',
+    examType: (sub.exam_type || 'Midterm').trim() || 'Midterm',
+    subjectTitle: sub.subject || sub.course_code || 'Notes',
+    createdAt: sub.created_at,
+  };
+}
+
+/**
+ * Load a single subject and its submissions grouped by Exam Type > Topic > Files.
+ */
+export async function getSubjectMaterials(
+  subjectId: string,
+  forceRefresh = false
+): Promise<SubjectMaterialsData> {
+  const { subjects, submissions } = await fetchSubjectsAndSubmissions(forceRefresh);
+  const tree = buildCurriculumTree(subjects, submissions);
+
+  let matchedSubject: CurriculumSubject | null = null;
+  for (const dept of tree.departments) {
+    for (const year of dept.years) {
+      for (const sem of year.semesters) {
+        const match = sem.subjects.find(
+          (s) =>
+            s.id === subjectId ||
+            s.courseCode.toLowerCase() === subjectId.toLowerCase() ||
+            s.title.toLowerCase() === subjectId.toLowerCase()
+        );
+        if (match) {
+          matchedSubject = match;
+          break;
+        }
+      }
+      if (matchedSubject) break;
+    }
+    if (matchedSubject) break;
+  }
+
+  if (!matchedSubject) {
+    throw new Error('Subject not found in the database.');
+  }
+
+  const targetSubjectName = matchedSubject.title.trim().toLowerCase();
+  const targetDept = matchedSubject.department.trim().toLowerCase();
+  const targetYear = matchedSubject.year.trim().toLowerCase();
+  const targetSem = matchedSubject.semester.trim().toLowerCase();
+  const targetCode = matchedSubject.courseCode.trim().toLowerCase();
+
+  const matchingSubs = submissions.filter((sub) => {
+    const subSubject = (sub.subject || '').trim().toLowerCase();
+    const subCode = (sub.course_code || '').trim().toLowerCase();
+    const subDept = (sub.department || '').trim().toLowerCase();
+    const subYear = (sub.year || '').trim().toLowerCase();
+    const subSem = (sub.semester || '').trim().toLowerCase();
+
+    const nameOrCodeMatches =
+      (subSubject && subSubject === targetSubjectName) ||
+      (targetCode && subCode && subCode === targetCode);
+
+    if (!nameOrCodeMatches) return false;
+    if (subDept && subDept !== targetDept) return false;
+    if (subYear && subYear !== targetYear) return false;
+    if (subSem && subSem !== targetSem) return false;
+    return true;
+  });
+
+  // Group into Exam Type (Midterm, Final, ...) > Topic > Files
+  const examBuckets = new Map<string, Map<string, NoteMaterialItem[]>>();
+
+  for (const sub of matchingSubs) {
+    const item = mapSubmissionToMaterial(sub);
+    const examKey = item.examType;
+    const topicKey = item.topic;
+
+    if (!examBuckets.has(examKey)) {
+      examBuckets.set(examKey, new Map());
+    }
+    const topicMap = examBuckets.get(examKey)!;
+    if (!topicMap.has(topicKey)) {
+      topicMap.set(topicKey, []);
+    }
+    topicMap.get(topicKey)!.push(item);
+  }
+
+  const examOrder = (label: string) => {
+    const lower = label.toLowerCase();
+    if (lower === 'midterm') return 0;
+    if (lower === 'final') return 1;
+    return 2;
+  };
+
+  const sortedExamEntries = Array.from(examBuckets.entries()).sort(([a], [b]) => {
+    const orderDiff = examOrder(a) - examOrder(b);
+    return orderDiff !== 0 ? orderDiff : naturalCompare(a, b);
+  });
+
+  const examTypes: Record<string, TopicFolder[]> = {};
+  for (const [examName, topicMap] of sortedExamEntries) {
+    const folders: TopicFolder[] = Array.from(topicMap.entries())
+      .sort(([a], [b]) => naturalCompare(a, b))
+      .map(([topic, files]) => ({
+        topic,
+        files: [...files].sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }),
+      }));
+    examTypes[examName] = folders;
+  }
+
+  return {
+    subject: matchedSubject,
+    examTypes,
+  };
+}
+
+/**
+ * Resolve a single submission by ID (from memory/AsyncStorage cache first, then Supabase).
+ */
+export async function getSubmissionById(id: string): Promise<SubmissionRow | null> {
+  if (!id) return null;
+
+  if (memorySubmissions) {
+    const hit = memorySubmissions.find((s) => s.id === id);
+    if (hit) return hit;
+  }
+
+  try {
+    const cachedRaw = await AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY);
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw) as SubmissionRow[];
+      const hit = cached.find((s) => s.id === id);
+      if (hit) return hit;
+    }
+  } catch {
+    // Ignore cache read error
+  }
+
+  const { data, error } = await supabase
+    .from('submissions')
+    .select('*, profiles!submissions_user_id_fkey(full_name)')
+    .eq('id', id)
+    .single();
+
+  if (error || !data) return null;
+  return data as SubmissionRow;
+}
