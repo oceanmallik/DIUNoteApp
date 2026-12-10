@@ -1,6 +1,4 @@
-import Entypo from '@expo/vector-icons/Entypo';
 import Feather from '@expo/vector-icons/Feather';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { BlurView } from 'expo-blur';
 import { withLayoutContext } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
@@ -109,11 +107,11 @@ export default function TabLayout() {
       />
 
       <MaterialTopTabs.Screen
-        name="about"
+        name="profile"
         options={{
-          title: 'About',
+          title: 'Profile',
           tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => (
-            <AnimatedTabIcon focused={focused} IconComponent={Entypo} name="github" color={color} size={24} />
+            <AnimatedTabIcon focused={focused} IconComponent={Feather} name="user" color={color} size={22} />
           ),
         }}
       />

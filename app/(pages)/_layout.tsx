@@ -6,7 +6,8 @@ export default function PagesLayout() {
       <Stack.Screen name="bKash" />
       <Stack.Screen name="donation" />
       <Stack.Screen name="Donors" />
-      <Stack.Screen name="profile" />
+      <Stack.Screen name="About" />
+      <Stack.Screen name="Support" />
       <Stack.Screen name="[subject]" />
       <Stack.Screen name="Viewer" />
       <Stack.Screen name="CodeViewer" />

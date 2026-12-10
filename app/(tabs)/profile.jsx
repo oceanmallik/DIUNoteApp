@@ -1,10 +1,9 @@
 import {
-    IconArrowLeft,
     IconCalendarStats,
     IconClock,
+    IconHeart,
     IconInfoCircle,
     IconLogout,
-    IconPlus,
     IconShieldLock,
     IconTrophy,
     IconUser,
@@ -23,18 +22,18 @@ import {
     Text,
     View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import Header, { useHeaderHeight } from '../../appDesign/header.js';
+import { Leaf } from '../../appDesign/texts.js';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
 const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
-export default function ProfilePage() {
+export default function ProfileTab() {
     const {
         user,
         profile,
-        canUpload,
         isNonDiuUser,
         authLoading,
         signInWithGoogle,
@@ -42,7 +41,8 @@ export default function ProfilePage() {
         refreshProfile,
     } = useAuth();
     const { colors } = useAppTheme();
-    const insets = useSafeAreaInsets();
+    const headerHeight = useHeaderHeight();
+    const tabBarHeight = 100;
     const [logoutModalVisible, setLogoutModalVisible] = useState(false);
 
     useFocusEffect(
@@ -70,31 +70,55 @@ export default function ProfilePage() {
         }
     };
 
-    const headerBar = (
-        <View
-            style={[
-                styles.header,
-                {
-                    backgroundColor: colors.surfaceElevated,
-                    borderBottomColor: colors.border,
-                    paddingTop: insets.top + 12,
-                },
-            ]}
-        >
-            <Pressable onPress={() => router.back()} style={styles.backButton}>
-                <IconArrowLeft size={22} color={colors.textPrimary} />
+    const renderFooterLinks = () => (
+        <View style={styles.footerLinks}>
+            <Pressable
+                onPress={() => router.push('/Support')}
+                style={({ pressed }) => [
+                    styles.actionButton,
+                    {
+                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                        borderColor: colors.border,
+                        marginBottom: 10,
+                    },
+                ]}
+            >
+                <IconHeart size={18} color={colors.activeIcon} />
+                <Text style={[styles.actionText, { color: colors.textPrimary }]}>Support Us</Text>
             </Pressable>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Profile</Text>
-            <View style={{ width: 22 }} />
+
+            <Pressable
+                onPress={() => router.push('/About')}
+                style={({ pressed }) => [
+                    styles.actionButton,
+                    {
+                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                        borderColor: colors.border,
+                    },
+                ]}
+            >
+                <IconInfoCircle size={18} color={colors.textPrimary} />
+                <Text style={[styles.actionText, { color: colors.textPrimary }]}>About Us</Text>
+            </Pressable>
+
+            <Leaf
+                title="View our"
+                linkURL="https://diunotesbuddy.live/privacy/privacy.html"
+                style={{ marginTop: 14, marginBottom: 4 }}
+            />
         </View>
     );
 
     if (!user) {
         return (
             <View style={[styles.container, { backgroundColor: colors.background }]}>
-                {headerBar}
-
-                <View style={styles.loggedOutContent}>
+                <ScrollView
+                    contentContainerStyle={[
+                        styles.loggedOutContent,
+                        { paddingTop: headerHeight + 20, paddingBottom: tabBarHeight + 20 },
+                    ]}
+                    showsVerticalScrollIndicator={false}
+                >
                     <View
                         style={[
                             styles.loggedOutCard,
@@ -160,7 +184,10 @@ export default function ProfilePage() {
                             </Text>
                         </Pressable>
                     </View>
-                </View>
+
+                    {renderFooterLinks()}
+                </ScrollView>
+                <Header title="Profile" />
             </View>
         );
     }
@@ -213,9 +240,13 @@ export default function ProfilePage() {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            {headerBar}
-
-            <ScrollView contentContainerStyle={styles.content}>
+            <ScrollView
+                contentContainerStyle={[
+                    styles.content,
+                    { paddingTop: headerHeight + 16, paddingBottom: tabBarHeight + 20 },
+                ]}
+                showsVerticalScrollIndicator={false}
+            >
                 <View
                     style={[
                         styles.profileCard,
@@ -365,25 +396,6 @@ export default function ProfilePage() {
                 </View>
 
                 <View style={styles.actionsContainer}>
-                    {canUpload && (
-                        <Pressable
-                            onPress={() => router.push('/Submit')}
-                            style={({ pressed }) => [
-                                styles.primaryActionButton,
-                                {
-                                    backgroundColor: colors.accent,
-                                    opacity: pressed ? 0.85 : 1,
-                                    marginBottom: 10,
-                                },
-                            ]}
-                        >
-                            <IconPlus size={18} color={colors.accentText} />
-                            <Text style={[styles.actionText, { color: colors.accentText }]}>
-                                + Upload Note or Code
-                            </Text>
-                        </Pressable>
-                    )}
-
                     <Pressable
                         onPress={() => setLogoutModalVisible(true)}
                         style={({ pressed }) => [
@@ -398,7 +410,11 @@ export default function ProfilePage() {
                         <Text style={[styles.actionText, { color: colors.destructive }]}>Sign out</Text>
                     </Pressable>
                 </View>
+
+                {renderFooterLinks()}
             </ScrollView>
+
+            <Header title="Profile" />
 
             <Modal
                 transparent={true}
@@ -455,27 +471,10 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingBottom: 12,
-        borderBottomWidth: 1,
-    },
-    backButton: {
-        padding: 4,
-    },
-    headerTitle: {
-        fontSize: 18,
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontWeight: '600',
-    },
     loggedOutContent: {
-        flex: 1,
+        flexGrow: 1,
         justifyContent: 'center',
-        padding: 20,
-        paddingBottom: 60,
+        paddingHorizontal: 20,
     },
     loggedOutCard: {
         borderRadius: 6,
@@ -529,8 +528,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     content: {
-        padding: 16,
-        paddingBottom: 40,
+        paddingHorizontal: 16,
     },
     profileCard: {
         flexDirection: 'row',
@@ -651,13 +649,8 @@ const styles = StyleSheet.create({
     actionsContainer: {
         marginTop: 4,
     },
-    primaryActionButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        padding: 14,
-        borderRadius: 6,
+    footerLinks: {
+        marginTop: 10,
     },
     actionButton: {
         flexDirection: 'row',

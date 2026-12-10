@@ -1,24 +1,28 @@
-
-import { IconHeart } from '@tabler/icons-react-native'
-import { ScrollView, StyleSheet, View } from 'react-native'
-import { NameCard, TitleCard } from '../../appDesign/cards.js'
-import Header, { useHeaderHeight } from '../../appDesign/header.js'
-import { AppButton } from '../../appDesign/button.js'
-import { Leaf, Planet } from '../../appDesign/texts.js'
-import { useAppTheme } from '../../logic/ThemeProvider'
-import { useRouter } from 'expo-router'
+import { IconHeart } from '@tabler/icons-react-native';
+import { useRouter } from 'expo-router';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppButton } from '../../appDesign/button.js';
+import { NameCard, TitleCard } from '../../appDesign/cards.js';
+import Header, { useHeaderHeight } from '../../appDesign/header.js';
+import { Planet } from '../../appDesign/texts.js';
+import { useAppTheme } from '../../logic/ThemeProvider';
 
 const AboutUs = () => {
   const router = useRouter();
-  const tabBarHeight = 100;
-  const { colors, activeTheme } = useAppTheme();
+  const { colors } = useAppTheme();
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.bg, { backgroundColor: colors.background }]}>
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: headerHeight + 12, paddingBottom: tabBarHeight + 20 }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: headerHeight + 12, paddingBottom: insets.bottom + 32 },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           <TitleCard
@@ -66,7 +70,6 @@ const AboutUs = () => {
             button3="Email"
             ID="253-35-515"
           />
-
           <NameCard
             name="Dhrubo Mitra"
             username="@dhrubo04-oneman"
@@ -79,27 +82,24 @@ const AboutUs = () => {
             button3="Email"
             ID="261-51-004"
           />
-          <Leaf title="" linkURL="mailto:oceanmallik@oceanmallik.com" linkText="Mail us to join review squad" />
 
-          <View style={{ marginHorizontal: 16, marginTop: 16, marginBottom: 30 }}>
-            <AppButton 
-              title="Support the App ☕" 
-              icon={IconHeart} 
+          <View style={{ marginHorizontal: 16, marginTop: 16, marginBottom: 16 }}>
+            <AppButton
+              title="Support the App ☕"
+              icon={IconHeart}
               variant="primary"
               onPress={() => router.push('/Support')}
-              style={{ width: '100%', paddingVertical: 16, borderRadius: 16 }}
+              style={{ width: '100%', paddingVertical: 14, borderRadius: 6 }}
             />
           </View>
-
-          <Leaf title="View our" linkURL="https://diunotesbuddy.live/privacy/privacy.html" style={{ marginBottom: 30 }} />
         </ScrollView>
       </View>
-      <Header title="Crafted with Passion" />
+      <Header title="Crafted with Passion" showBack={true} />
     </View>
-  )
-}
+  );
+};
 
-export default AboutUs
+export default AboutUs;
 
 const styles = StyleSheet.create({
   container: {
@@ -118,4 +118,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     justifyContent: 'flex-start',
   },
-})
+});
