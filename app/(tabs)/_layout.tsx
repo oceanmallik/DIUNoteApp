@@ -54,8 +54,8 @@ export default function TabLayout() {
             <View style={[
               styles.overlay, 
               { 
-                backgroundColor: activeTheme === 'dark' ? 'rgba(4, 17, 22, 0.85)' : 'rgba(244, 239, 230, 0.85)',
-                borderColor: activeTheme === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)' 
+                backgroundColor: activeTheme === 'dark' ? 'rgba(23, 23, 23, 0.9)' : 'rgba(255, 255, 255, 0.9)',
+                borderColor: colors.border,
               }
             ]} />
           </BlurView>
@@ -66,11 +66,11 @@ export default function TabLayout() {
         swipeEnabled: true,
         tabBarShowIcon: true,
         tabBarShowLabel: false, // Hidden for a compact pill look
-        tabBarActiveTintColor: activeTheme === 'dark' ? '#FFF' : colors.accent,
+        tabBarActiveTintColor: colors.activeIcon,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarIndicatorStyle: { 
           backgroundColor: colors.accent,
-          opacity: 0.25,
+          opacity: 0.2,
           height: 44,
           bottom: 6,
           marginHorizontal: 8,
