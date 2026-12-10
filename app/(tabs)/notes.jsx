@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconPlus, IconSearch, IconUser, IconInfoCircle, IconUpload } from '@tabler/icons-react-native';
+import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconSearch, IconUser, IconInfoCircle, IconUpload } from '@tabler/icons-react-native';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
@@ -333,24 +333,6 @@ const Notes = () => {
                         />
                     }
                 >
-                    {canUpload && (
-                        <Pressable
-                            onPress={() => router.push('/Submit')}
-                            style={({ pressed }) => [
-                                styles.uploadCardButton,
-                                {
-                                    backgroundColor: colors.accent,
-                                    opacity: pressed ? 0.85 : 1,
-                                },
-                            ]}
-                        >
-                            <IconPlus color={colors.accentText} size={18} />
-                            <Text style={[styles.uploadCardText, { color: colors.accentText }]}>
-                                Upload Notes or Code
-                            </Text>
-                        </Pressable>
-                    )}
-
                     {isNonDiuUser && (
                         <View style={[styles.nonDiuBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <IconInfoCircle color={colors.activeIcon} size={18} />
@@ -583,20 +565,5 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontFamily: 'SpaceGrotesk-Regular',
         lineHeight: 17,
-    },
-    uploadCardButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        paddingVertical: 13,
-        paddingHorizontal: 16,
-        borderRadius: 6,
-        marginBottom: 14,
-    },
-    uploadCardText: {
-        fontSize: 14,
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontWeight: '600',
     },
 });
