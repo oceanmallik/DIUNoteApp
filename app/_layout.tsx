@@ -27,9 +27,9 @@ function RootLayoutNav() {
     ...baseTheme,
     colors: {
       ...baseTheme.colors,
-      primary: colors.accent,
+      primary: colors.activeIcon,
       background: colors.background,
-      card: colors.card,
+      card: colors.surfaceElevated,
       text: colors.textPrimary,
       border: colors.border,
       notification: colors.destructive,
@@ -77,7 +77,7 @@ export default function RootLayout() {
   }
 
   if (!loaded) {
-    return <View style={{ flex: 1, backgroundColor: '#0A0F1E' }} />;
+    return <View style={{ flex: 1, backgroundColor: '#121212' }} />;
   }
 
   return (

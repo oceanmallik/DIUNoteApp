@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useRef } from 'react';
-import { Animated, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text } from 'react-native';
 import { useAppTheme } from '../logic/ThemeProvider';
 
 export const fonts = {
@@ -8,14 +7,12 @@ export const fonts = {
     bold: 'SpaceGrotesk-Bold',
 };
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-export function AppButton({ link, title, onPress, style, variant = 'primary', icon: Icon }) {
+export function AppButton({ link, title, onPress, style, variant = 'primary', icon: Icon, disabled = false }) {
     const router = useRouter();
-    const { colors, activeTheme } = useAppTheme();
-    const scaleAnim = useRef(new Animated.Value(1)).current;
-    
+    const { colors } = useAppTheme();
+
     const handlePress = () => {
+        if (disabled) return;
         if (onPress) {
             onPress();
             return;
@@ -29,93 +26,69 @@ export function AppButton({ link, title, onPress, style, variant = 'primary', ic
         }
     };
 
-    const handlePressIn = () => {
-        Animated.spring(scaleAnim, { toValue: 0.95, useNativeDriver: true }).start();
-    };
-
-    const handlePressOut = () => {
-        Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
-    };
-
     let bgColor = colors.accent;
-    let textColor = activeTheme === 'dark' ? colors.background : '#FFFFFF';
+    let textColor = colors.accentText;
     let borderColor = 'transparent';
-    let shadowOpacity = activeTheme === 'dark' ? 0.3 : 0.15;
-    let elevation = 3;
+    let borderWidth = 0;
 
     if (variant === 'secondary') {
         bgColor = colors.card;
         textColor = colors.textPrimary;
-        borderColor = activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-        shadowOpacity = activeTheme === 'dark' ? 0.2 : 0.05;
-        elevation = 1;
+        borderColor = colors.border;
+        borderWidth = 1;
     } else if (variant === 'tertiary') {
         bgColor = 'transparent';
         textColor = colors.textSecondary;
         borderColor = 'transparent';
-        shadowOpacity = 0;
-        elevation = 0;
+        borderWidth = 0;
     } else if (variant === 'semi') {
-        bgColor = activeTheme === 'dark' ? colors.accent + '20' : colors.accent + '15';
-        textColor = colors.accent;
-        borderColor = activeTheme === 'dark' ? colors.accent + '30' : colors.accent + '25';
-        shadowOpacity = 0;
-        elevation = 0;
+        bgColor = colors.card;
+        textColor = colors.activeIcon;
+        borderColor = colors.border;
+        borderWidth = 1;
     } else if (variant === 'destructive') {
-        bgColor = activeTheme === 'dark' ? colors.destructive + '20' : colors.destructive + '15';
+        bgColor = colors.card;
         textColor = colors.destructive;
-        borderColor = activeTheme === 'dark' ? colors.destructive + '30' : colors.destructive + '25';
-        shadowOpacity = 0;
-        elevation = 0;
+        borderColor = colors.border;
+        borderWidth = 1;
     }
 
     return (
-        <AnimatedPressable
-            style={[
+        <Pressable
+            disabled={disabled}
+            style={({ pressed }) => [
                 styles.button,
-                { 
-                    backgroundColor: bgColor,
-                    borderColor: borderColor,
-                    borderWidth: (variant === 'secondary' || variant === 'semi') ? 1 : 0,
-                    transform: [{ scale: scaleAnim }],
-                    shadowOpacity: shadowOpacity,
-                    elevation: elevation,
+                {
+                    backgroundColor: pressed && variant !== 'primary' ? colors.cardPressed : bgColor,
+                    borderColor,
+                    borderWidth,
+                    opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
                     flexDirection: 'row',
                     gap: 8,
                 },
-                style
-            ]} 
+                style,
+            ]}
             onPress={handlePress}
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
         >
-            {Icon && <Icon size={20} color={textColor} />}
-            <Text style={[
-                styles.buttonText, 
-                { color: textColor }
-            ]}>
-                {title}
-            </Text>
-        </AnimatedPressable>
+            {Icon && <Icon size={18} color={textColor} />}
+            <Text style={[styles.buttonText, { color: textColor }]}>{title}</Text>
+        </Pressable>
     );
 }
 
 const styles = StyleSheet.create({
     button: {
         paddingVertical: 12,
-        paddingHorizontal: 20,
-        borderRadius: 100, // Pill shape for modern premium feel
+        paddingHorizontal: 16,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowRadius: 8,
-        elevation: 3,
     },
     buttonText: {
         fontFamily: fonts.bold,
+        fontWeight: '600',
         fontSize: 14,
-        letterSpacing: 0.3,
+        letterSpacing: 0.2,
         textAlign: 'center',
     },
 });

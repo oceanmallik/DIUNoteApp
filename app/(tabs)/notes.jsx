@@ -60,7 +60,7 @@ const SemesterAccordion = ({ sem, deptId, yearId, expandedSemester, toggleSemest
                     onPressOut={handlePressOut}
                 >
                     <Animated.View style={{ transform: [{ rotate }] }}>
-                        <IconChevronRight color={isSemOpen ? "#AF52DE" : colors.textSecondary} size={16} />
+                        <IconChevronRight color={isSemOpen ? colors.activeIcon : colors.textSecondary} size={16} />
                     </Animated.View>
                     <Tree title={sem.label} style={styles.semesterTitle} />
                 </Pressable>
@@ -100,11 +100,11 @@ const SemesterAccordion = ({ sem, deptId, yearId, expandedSemester, toggleSemest
                             key={sub.id} 
                             style={({ pressed }) => [
                                 styles.subjectRow, 
-                                pressed && { backgroundColor: colors.border }
+                                pressed && { backgroundColor: colors.cardPressed }
                             ]}
                             onPress={() => router.push(`/(pages)/${sub.id}`)}
                         >
-                            <IconChevronsRight color={colors.accent} size={16} />
+                            <IconChevronsRight color={colors.activeIcon} size={16} />
                             <Text style={[styles.subjectTitle, { color: colors.textPrimary }]}>{sub.title}</Text>
                         </Pressable>
                     ))
@@ -163,7 +163,7 @@ const YearAccordion = ({ year, deptId, expandedYear, toggleYear, expandedSemeste
                     onPressOut={handlePressOut}
                 >
                     <View style={styles.headerLeft}>
-                        {isYearOpen ? <IconFolderOpen color="#34C759" size={20} /> : <IconFolder color={colors.textSecondary} size={20} />}
+                        {isYearOpen ? <IconFolderOpen color={colors.activeIcon} size={18} /> : <IconFolder color={colors.textSecondary} size={18} />}
                         <Tree title={year.label} style={styles.yearTitle} />
                     </View>
                     <Animated.View style={{ transform: [{ rotate }] }}>
@@ -340,26 +340,20 @@ const Notes = () => {
                                 styles.uploadCardButton,
                                 {
                                     backgroundColor: colors.accent,
-                                    shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.08,
+                                    opacity: pressed ? 0.85 : 1,
                                 },
-                                pressed && { opacity: 0.85 },
                             ]}
                         >
-                            <IconPlus color={activeTheme === 'dark' ? '#02090C' : '#FFFFFF'} size={18} />
-                            <Text
-                                style={[
-                                    styles.uploadCardText,
-                                    { color: activeTheme === 'dark' ? '#02090C' : '#FFFFFF' },
-                                ]}
-                            >
+                            <IconPlus color={colors.accentText} size={18} />
+                            <Text style={[styles.uploadCardText, { color: colors.accentText }]}>
                                 Upload Notes or Code
                             </Text>
                         </Pressable>
                     )}
 
                     {isNonDiuUser && (
-                        <View style={[styles.nonDiuBanner, { backgroundColor: colors.card, borderColor: colors.accent }]}>
-                            <IconInfoCircle color={colors.accent} size={18} />
+                        <View style={[styles.nonDiuBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <IconInfoCircle color={colors.activeIcon} size={18} />
                             <Text style={[styles.nonDiuText, { color: colors.textSecondary }]}>
                                 Browsing is open to everyone. Uploading requires a @diu.edu.bd account.
                             </Text>
@@ -380,7 +374,7 @@ const Notes = () => {
                                         styles.deptWrapper, 
                                         { 
                                             backgroundColor: colors.card,
-                                            shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05
+                                            borderColor: colors.border,
                                         }
                                     ]}>
                                         <View 
@@ -389,9 +383,9 @@ const Notes = () => {
                                             <View style={styles.headerLeft}>
                                                 <View style={[
                                                     styles.iconBox, 
-                                                    { backgroundColor: activeTheme === 'dark' ? '#1A3340' : '#F0F8FF' }
+                                                    { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }
                                                 ]}>
-                                                    <IconSchool color={colors.accent} size={22} />
+                                                    <IconSchool color={colors.activeIcon} size={20} />
                                                 </View>
                                                 <Mountain title={dept.title} style={styles.titleText} />
                                             </View>
@@ -491,20 +485,17 @@ const styles = StyleSheet.create({
         marginTop: 10,
     },
     deptWrapper: {
-        borderRadius: 20,
+        borderRadius: 6,
+        borderWidth: 1,
         overflow: 'hidden',
-        marginBottom: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
+        marginBottom: 14,
     },
     deptHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 18,
-        paddingHorizontal: 16,
+        paddingVertical: 14,
+        paddingHorizontal: 14,
     },
     headerLeft: {
         flexDirection: 'row',
@@ -513,9 +504,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     iconBox: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: 34,
+        height: 34,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -526,33 +517,31 @@ const styles = StyleSheet.create({
         flexShrink: 1,
     },
     nestedContainer: {
-        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopWidth: 1,
     },
     yearBlock: {
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: 1,
     },
     yearHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 16,
-        paddingHorizontal: 20,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
     },
     yearTitle: {
         fontSize: 15,
         marginVertical: 0,
         marginHorizontal: 0,
     },
-    semestersContainer: {
-        // dynamic bg
-    },
+    semestersContainer: {},
     semesterRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 14,
-        paddingHorizontal: 32,
+        paddingVertical: 12,
+        paddingHorizontal: 28,
         gap: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: 1,
     },
     semesterTitle: {
         fontSize: 14,
@@ -561,16 +550,16 @@ const styles = StyleSheet.create({
     },
     subjectsContainer: {
         paddingVertical: 8,
-        paddingLeft: 56,
-        paddingRight: 16,
+        paddingLeft: 48,
+        paddingRight: 14,
     },
     subjectRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 12,
-        paddingHorizontal: 12,
+        paddingVertical: 10,
+        paddingHorizontal: 10,
         gap: 10,
-        borderRadius: 12,
+        borderRadius: 6,
     },
     subjectTitle: {
         fontSize: 14,
@@ -580,24 +569,12 @@ const styles = StyleSheet.create({
         fontStyle: 'italic',
         paddingVertical: 10,
     },
-    uploadPill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 16,
-    },
-    uploadPillText: {
-        fontSize: 12,
-        fontFamily: 'SpaceGrotesk-Bold',
-    },
     nonDiuBanner: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 10,
         padding: 12,
-        borderRadius: 14,
+        borderRadius: 6,
         borderWidth: 1,
         marginBottom: 12,
     },
@@ -612,17 +589,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        paddingVertical: 14,
+        paddingVertical: 13,
         paddingHorizontal: 16,
-        borderRadius: 16,
+        borderRadius: 6,
         marginBottom: 14,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 8,
-        elevation: 2,
     },
     uploadCardText: {
-        fontSize: 15,
+        fontSize: 14,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
 });

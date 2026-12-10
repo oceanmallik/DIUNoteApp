@@ -13,11 +13,10 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
-    Animated,
     FlatList,
     KeyboardAvoidingView,
     Modal,
@@ -45,8 +44,6 @@ import {
     SubjectRow,
 } from '../../services/notesService';
 import { supabase, WORKER_URL } from '../../services/supabase';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
 const SEMESTERS = ['1st Semester', '2nd Semester', '3rd Semester'];
@@ -79,32 +76,25 @@ const DropdownButton = ({
     disabled?: boolean;
     colors: any;
 }) => {
-    const scaleAnim = useRef(new Animated.Value(1)).current;
-    const handlePressIn = () => {
-        if (!disabled) Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true }).start();
-    };
-    const handlePressOut = () => {
-        if (!disabled) Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
-    };
-
     return (
         <View style={styles.inputGroup}>
             <Tree title={label} style={[styles.label, { color: colors.textSecondary }]} />
-            <AnimatedPressable
-                onPressIn={handlePressIn}
-                onPressOut={handlePressOut}
+            <Pressable
                 onPress={disabled ? undefined : onPress}
-                style={[
+                style={({ pressed }) => [
                     styles.dropdownBtn,
-                    { backgroundColor: colors.card, borderColor: colors.border, transform: [{ scale: scaleAnim }] },
-                    disabled && { opacity: 0.5, backgroundColor: 'transparent' },
+                    {
+                        backgroundColor: pressed && !disabled ? colors.cardPressed : colors.card,
+                        borderColor: colors.border,
+                    },
+                    disabled && { opacity: 0.5 },
                 ]}
             >
-                <Text style={[styles.dropdownText, { color: value ? colors.textPrimary : colors.textSecondary }]}>
+                <Text style={[styles.dropdownText, { color: value ? colors.textPrimary : colors.textMuted }]}>
                     {value || `Select ${label}...`}
                 </Text>
-                <IconChevronDown color={disabled ? colors.textSecondary : colors.textPrimary} size={20} />
-            </AnimatedPressable>
+                <IconChevronDown color={disabled ? colors.textMuted : colors.textPrimary} size={18} />
+            </Pressable>
         </View>
     );
 };
@@ -113,7 +103,7 @@ export default function SubmitScreen() {
     const router = useRouter();
     const headerHeight = useHeaderHeight();
     const insets = useSafeAreaInsets();
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const { user, session, initialized, canUpload, isNonDiuUser, signInWithGoogle, refreshProfile, authLoading } =
         useAuth();
 
@@ -442,7 +432,7 @@ export default function SubmitScreen() {
                     <BentoLoader text="Checking session..." />
                 ) : !user ? (
                     <View style={[styles.noticeBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <IconAlertCircle color={colors.accent} size={40} />
+                        <IconAlertCircle color={colors.activeIcon} size={36} />
                         <Mountain title="Sign in Required" style={{ color: colors.textPrimary, marginTop: 10, textAlign: 'center' }} />
                         <Tree
                             title="Browsing is open to everyone, while uploading requires a @diu.edu.bd Google account."
@@ -455,13 +445,13 @@ export default function SubmitScreen() {
                             onPress={() =>
                                 signInWithGoogle().catch((e) => Alert.alert('Login Failed', e?.message || 'Error'))
                             }
-                            style={{ marginTop: 20, borderRadius: 16, width: '100%' }}
+                            style={{ marginTop: 20, width: '100%' }}
                         />
                     </View>
                 ) : isNonDiuUser ? (
                     <View style={[styles.noticeBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <IconAlertCircle color="#FF4444" size={40} />
-                        <Mountain title="DIU Email Required" style={{ color: '#FF4444', marginTop: 10, textAlign: 'center' }} />
+                        <IconAlertCircle color={colors.destructive} size={36} />
+                        <Mountain title="DIU Email Required" style={{ color: colors.destructive, marginTop: 10, textAlign: 'center' }} />
                         <Tree
                             title="Browsing is open to everyone, while uploading requires a @diu.edu.bd Google account."
                             style={{ textAlign: 'center', marginTop: 5, color: colors.textSecondary }}
@@ -472,7 +462,7 @@ export default function SubmitScreen() {
                             title="Go Back"
                             variant="secondary"
                             onPress={() => router.back()}
-                            style={{ marginTop: 20, borderRadius: 16, width: '100%' }}
+                            style={{ marginTop: 20, width: '100%' }}
                         />
                     </View>
                 ) : isFetchingData ? (
@@ -521,11 +511,7 @@ export default function SubmitScreen() {
                                                 style={[
                                                     styles.segmentText,
                                                     {
-                                                        color: active
-                                                            ? activeTheme === 'dark'
-                                                                ? '#02090C'
-                                                                : '#FFFFFF'
-                                                            : colors.textPrimary,
+                                                        color: active ? colors.accentText : colors.textPrimary,
                                                     },
                                                 ]}
                                             >
@@ -545,7 +531,7 @@ export default function SubmitScreen() {
                                     value={topic}
                                     onChangeText={setTopic}
                                     placeholder="e.g., Booth's Algorithm"
-                                    placeholderTextColor={colors.textSecondary}
+                                    placeholderTextColor={colors.textMuted}
                                     selectionColor={colors.accent}
                                 />
                             </View>
@@ -559,7 +545,7 @@ export default function SubmitScreen() {
                                     value={title}
                                     onChangeText={setTitle}
                                     placeholder="e.g., Booth's Algorithm Lecture Notes"
-                                    placeholderTextColor={colors.textSecondary}
+                                    placeholderTextColor={colors.textMuted}
                                     selectionColor={colors.accent}
                                 />
                             </View>
@@ -573,7 +559,7 @@ export default function SubmitScreen() {
                                     value={description}
                                     onChangeText={setDescription}
                                     placeholder="Brief notes about this file..."
-                                    placeholderTextColor={colors.textSecondary}
+                                    placeholderTextColor={colors.textMuted}
                                     selectionColor={colors.accent}
                                     multiline={true}
                                     textAlignVertical="top"
@@ -587,22 +573,19 @@ export default function SubmitScreen() {
                                 style={({ pressed }) => [
                                     styles.fileBox,
                                     {
-                                        backgroundColor:
-                                            activeTheme === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)',
-                                        borderColor: selectedFile ? colors.accent : colors.border,
-                                        borderStyle: selectedFile ? 'solid' : 'dashed',
+                                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                        borderColor: selectedFile ? colors.activeIcon : colors.border,
                                     },
-                                    pressed && { opacity: 0.85 },
                                 ]}
                                 onPress={pickDocument}
                             >
                                 {selectedFile ? (
                                     <View style={styles.fileBoxInner}>
-                                        <View style={[styles.fileIconWrapper, { backgroundColor: colors.accent }]}>
+                                        <View style={[styles.fileIconWrapper, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
                                             {isCodeFileType(selectedFile.ext) ? (
-                                                <IconFileCode color={activeTheme === 'dark' ? '#02090C' : '#FFF'} size={26} />
+                                                <IconFileCode color={colors.activeIcon} size={22} />
                                             ) : (
-                                                <IconFileText color={activeTheme === 'dark' ? '#02090C' : '#FFF'} size={26} />
+                                                <IconFileText color={colors.activeIcon} size={22} />
                                             )}
                                         </View>
                                         <View style={styles.fileTextContainer}>
@@ -616,11 +599,11 @@ export default function SubmitScreen() {
                                                 title={`${selectedFile.ext.toUpperCase()} • ${
                                                     formatFileSize(selectedFile.size) || `${selectedFile.size} B`
                                                 } • Tap to change`}
-                                                style={[styles.fileSize, { color: colors.accent }]}
+                                                style={[styles.fileSize, { color: colors.activeIcon }]}
                                             />
                                         </View>
-                                        <Pressable onPress={() => setSelectedFile(null)} style={styles.clearFileBtn}>
-                                            <IconX color="#FF4444" size={20} />
+                                        <Pressable onPress={() => setSelectedFile(null)} style={[styles.clearFileBtn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                                            <IconX color={colors.destructive} size={16} />
                                         </Pressable>
                                     </View>
                                 ) : (
@@ -628,10 +611,10 @@ export default function SubmitScreen() {
                                         <View
                                             style={[
                                                 styles.uploadIconCircle,
-                                                { backgroundColor: colors.card, borderColor: colors.border },
+                                                { backgroundColor: colors.background, borderColor: colors.border },
                                             ]}
                                         >
-                                            <IconUpload color={colors.accent} size={30} />
+                                            <IconUpload color={colors.activeIcon} size={24} />
                                         </View>
                                         <Mountain title="Tap to choose a file" style={[styles.browseText, { color: colors.textPrimary }]} />
                                         <Tree
@@ -651,7 +634,7 @@ export default function SubmitScreen() {
                     style={[
                         styles.footerBar,
                         {
-                            backgroundColor: colors.background,
+                            backgroundColor: colors.surfaceElevated,
                             borderTopColor: colors.border,
                             paddingBottom: Math.max(insets.bottom + 12, 18),
                         },
@@ -661,11 +644,9 @@ export default function SubmitScreen() {
                         style={({ pressed }) => [
                             styles.submitButton,
                             {
-                                backgroundColor: isReady
-                                    ? colors.accent
-                                    : activeTheme === 'dark'
-                                    ? '#132A31'
-                                    : '#D8D4CD',
+                                backgroundColor: isReady ? colors.accent : colors.card,
+                                borderColor: isReady ? colors.accent : colors.border,
+                                borderWidth: 1,
                                 opacity: pressed ? 0.85 : 1,
                             },
                         ]}
@@ -674,38 +655,21 @@ export default function SubmitScreen() {
                     >
                         {isUploading ? (
                             <View style={styles.uploadingRow}>
-                                <ActivityIndicator color={activeTheme === 'dark' ? '#02090C' : '#FFFFFF'} size="small" />
-                                <Text
-                                    style={[
-                                        styles.submitButtonText,
-                                        { color: activeTheme === 'dark' ? '#02090C' : '#FFFFFF' },
-                                    ]}
-                                >
+                                <ActivityIndicator color={colors.accentText} size="small" />
+                                <Text style={[styles.submitButtonText, { color: colors.accentText }]}>
                                     Uploading...
                                 </Text>
                             </View>
                         ) : (
                             <View style={styles.uploadingRow}>
                                 <IconUpload
-                                    color={
-                                        isReady
-                                            ? activeTheme === 'dark'
-                                                ? '#02090C'
-                                                : '#FFFFFF'
-                                            : colors.textSecondary
-                                    }
+                                    color={isReady ? colors.accentText : colors.textSecondary}
                                     size={18}
                                 />
                                 <Text
                                     style={[
                                         styles.submitButtonText,
-                                        {
-                                            color: isReady
-                                                ? activeTheme === 'dark'
-                                                    ? '#02090C'
-                                                    : '#FFFFFF'
-                                                : colors.textSecondary,
-                                        },
+                                        { color: isReady ? colors.accentText : colors.textSecondary },
                                     ]}
                                 >
                                     Submit & Publish
@@ -719,11 +683,11 @@ export default function SubmitScreen() {
 
             <Modal visible={modalVisible} transparent={true} animationType="slide" onRequestClose={() => setModalVisible(false)}>
                 <Pressable style={styles.modalOverlay} onPress={() => setModalVisible(false)}>
-                    <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={[styles.modalContent, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
                         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                             <Mountain title={modalTitle} style={[styles.modalTitleText, { color: colors.textPrimary }]} />
                             <Pressable onPress={() => setModalVisible(false)} style={styles.modalCloseBtn}>
-                                <IconX color={colors.textSecondary} size={24} />
+                                <IconX color={colors.textSecondary} size={22} />
                             </Pressable>
                         </View>
                         <FlatList
@@ -746,30 +710,30 @@ export default function SubmitScreen() {
 
             <Modal visible={infoModalVisible} transparent={true} animationType="fade" onRequestClose={() => setInfoModalVisible(false)}>
                 <Pressable style={styles.modalOverlayCenter} onPress={() => setInfoModalVisible(false)}>
-                    <Pressable style={[styles.infoModalBox, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
+                    <Pressable style={[styles.infoModalBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
                         <View style={styles.infoModalHeader}>
                             <Mountain title="Upload Guidelines" style={[styles.infoModalTitle, { color: colors.textPrimary }]} />
                             <Pressable onPress={() => setInfoModalVisible(false)} style={styles.modalCloseBtn}>
-                                <IconX color={colors.textSecondary} size={24} />
+                                <IconX color={colors.textSecondary} size={22} />
                             </Pressable>
                         </View>
 
                         <View style={styles.stepRow}>
-                            <IconUserCheck size={24} color={colors.accent} />
+                            <IconUserCheck size={22} color={colors.activeIcon} />
                             <Tree
                                 title="1. Sign in with your @diu.edu.bd Google account."
                                 style={[styles.stepText, { color: colors.textSecondary }]}
                             />
                         </View>
                         <View style={styles.stepRow}>
-                            <IconUpload size={24} color={colors.accent} />
+                            <IconUpload size={22} color={colors.activeIcon} />
                             <Tree
                                 title="2. PDFs upload securely to Cloudflare R2 (15 MB max). Source code (.c, .cpp, .py, .sql) saves directly (200 KB max)."
                                 style={[styles.stepText, { color: colors.textSecondary }]}
                             />
                         </View>
                         <View style={styles.stepRow}>
-                            <IconSend size={24} color={colors.accent} />
+                            <IconSend size={22} color={colors.activeIcon} />
                             <Tree
                                 title="3. Published notes appear immediately under their subject and earn contribution points!"
                                 style={[styles.stepText, { color: colors.textSecondary }]}
@@ -781,7 +745,7 @@ export default function SubmitScreen() {
                             title="Got it"
                             icon={IconCheck}
                             onPress={() => setInfoModalVisible(false)}
-                            style={{ marginTop: 12, width: '100%', borderRadius: 12 }}
+                            style={{ marginTop: 12, width: '100%' }}
                         />
                     </Pressable>
                 </Pressable>
@@ -807,22 +771,22 @@ const styles = StyleSheet.create({
     footerBar: {
         paddingHorizontal: 16,
         paddingTop: 12,
-        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopWidth: 1,
     },
     scrollContent: {
         padding: 16,
         paddingBottom: 60,
     },
     pageTitle: {
-        fontSize: 24,
+        fontSize: 22,
         textAlign: 'center',
-        marginTop: 10,
+        marginTop: 8,
     },
     infoBtn: { padding: 4 },
     subtitle: {
-        fontSize: 14,
+        fontSize: 13,
         textAlign: 'center',
-        marginBottom: 24,
+        marginBottom: 20,
         paddingHorizontal: 16,
     },
     formContainer: {
@@ -841,12 +805,12 @@ const styles = StyleSheet.create({
         marginVertical: 0,
     },
     inputGroup: {
-        marginBottom: 18,
+        marginBottom: 16,
     },
     label: {
-        fontSize: 14,
-        marginBottom: 8,
-        marginLeft: 4,
+        fontSize: 13,
+        marginBottom: 6,
+        marginLeft: 2,
         marginHorizontal: 0,
         marginVertical: 0,
     },
@@ -854,69 +818,70 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        borderRadius: 16,
+        borderRadius: 6,
         borderWidth: 1,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
     },
     dropdownText: {
-        fontSize: 15,
+        fontSize: 14,
         fontFamily: 'SpaceGrotesk-Regular',
         flex: 1,
         paddingRight: 8,
     },
     inputBox: {
-        borderRadius: 16,
+        borderRadius: 6,
         borderWidth: 1,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
     },
     textInput: {
-        fontSize: 15,
+        fontSize: 14,
         fontFamily: 'SpaceGrotesk-Regular',
         padding: 0,
     },
     segmentedContainer: {
         flexDirection: 'row',
-        borderRadius: 16,
+        borderRadius: 6,
         borderWidth: 1,
-        padding: 6,
-        gap: 6,
+        padding: 4,
+        gap: 4,
     },
     segmentBtn: {
         flex: 1,
-        paddingVertical: 12,
-        borderRadius: 12,
+        paddingVertical: 10,
+        borderRadius: 4,
         alignItems: 'center',
         justifyContent: 'center',
     },
     segmentText: {
-        fontSize: 14,
+        fontSize: 13,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     fileBox: {
-        borderWidth: 2,
-        borderRadius: 20,
-        padding: 20,
+        borderWidth: 1,
+        borderRadius: 6,
+        padding: 16,
     },
     fileBoxInnerCenter: {
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 8,
+        gap: 6,
     },
     uploadIconCircle: {
-        width: 58,
-        height: 58,
-        borderRadius: 29,
+        width: 48,
+        height: 48,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 4,
         borderWidth: 1,
     },
     fileIconWrapper: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
+        width: 42,
+        height: 42,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -931,6 +896,7 @@ const styles = StyleSheet.create({
     fileName: {
         fontSize: 14,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
         marginHorizontal: 0,
         marginVertical: 0,
     },
@@ -941,18 +907,17 @@ const styles = StyleSheet.create({
         marginVertical: 0,
     },
     browseText: {
-        fontSize: 16,
+        fontSize: 15,
         marginHorizontal: 0,
         marginVertical: 0,
     },
     clearFileBtn: {
-        padding: 8,
-        backgroundColor: 'rgba(255, 68, 68, 0.1)',
-        borderRadius: 20,
+        padding: 6,
+        borderRadius: 6,
     },
     submitButton: {
-        paddingVertical: 15,
-        borderRadius: 16,
+        paddingVertical: 13,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -962,14 +927,15 @@ const styles = StyleSheet.create({
         gap: 10,
     },
     submitButtonText: {
-        fontSize: 17,
+        fontSize: 15,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     noticeBox: {
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 32,
-        borderRadius: 20,
+        padding: 28,
+        borderRadius: 6,
         borderWidth: 1,
         marginTop: 16,
     },
@@ -987,8 +953,8 @@ const styles = StyleSheet.create({
     },
     infoModalBox: {
         width: '100%',
-        borderRadius: 24,
-        padding: 24,
+        borderRadius: 6,
+        padding: 20,
         borderWidth: 1,
     },
     infoModalHeader: {
@@ -998,14 +964,14 @@ const styles = StyleSheet.create({
         marginBottom: 16,
     },
     infoModalTitle: {
-        fontSize: 20,
+        fontSize: 18,
         marginHorizontal: 0,
     },
     modalContent: {
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
+        borderTopLeftRadius: 6,
+        borderTopRightRadius: 6,
         maxHeight: '60%',
-        padding: 24,
+        padding: 20,
         borderWidth: 1,
     },
     modalHeader: {

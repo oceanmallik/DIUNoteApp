@@ -313,13 +313,12 @@ export default function FocusTimer({ onClose } = {}) {
             styles.container,
             {
                 backgroundColor: colors.card,
-                borderColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)',
-                shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+                borderColor: colors.border,
             }
         ]}>
             <View style={styles.header}>
-                <View style={[styles.iconWrap, { backgroundColor: activeTheme === 'dark' ? 'rgba(76, 175, 80, 0.15)' : '#E8F5E9' }]}>
-                    <IconClock size={20} color={activeTheme === 'dark' ? '#4CAF50' : '#2E7D32'} />
+                <View style={[styles.iconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <IconClock size={18} color={colors.activeIcon} />
                 </View>
                 <Text style={[styles.title, { color: colors.textPrimary, flex: 1 }]}>লেখাপড়া মোড</Text>
                 {onClose && (
@@ -329,8 +328,9 @@ export default function FocusTimer({ onClose } = {}) {
                         style={({ pressed }) => [
                             styles.closeButton,
                             {
-                                backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
-                                opacity: pressed ? 0.7 : 1,
+                                backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             },
                         ]}
                     >
@@ -344,7 +344,7 @@ export default function FocusTimer({ onClose } = {}) {
                     <View style={styles.svgContainer}>
                         <Svg width={SVG_SIZE} height={SVG_SIZE}>
                             <Circle
-                                stroke={activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#F2F2F7'}
+                                stroke={colors.border}
                                 fill="none"
                                 cx={SVG_SIZE / 2}
                                 cy={SVG_SIZE / 2}
@@ -352,7 +352,7 @@ export default function FocusTimer({ onClose } = {}) {
                                 strokeWidth={STROKE_WIDTH}
                             />
                             <AnimatedCircle
-                                stroke={colors.accent}
+                                stroke={colors.activeIcon}
                                 fill="none"
                                 cx={SVG_SIZE / 2}
                                 cy={SVG_SIZE / 2}
@@ -378,8 +378,11 @@ export default function FocusTimer({ onClose } = {}) {
                         onPress={stopFocus}
                         style={({ pressed }) => [
                             styles.stopButton,
-                            pressed && { opacity: 0.8 },
-                            { backgroundColor: activeTheme === 'dark' ? 'rgba(255, 69, 58, 0.15)' : '#FFEDED' }
+                            {
+                                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                borderColor: colors.border,
+                                borderWidth: 1,
+                            },
                         ]}
                     >
                         <IconPlayerStop size={18} color={colors.destructive} />
@@ -398,9 +401,9 @@ export default function FocusTimer({ onClose } = {}) {
                                         style={[
                                             styles.sidePresetButton, 
                                             { 
-                                                backgroundColor: isActive 
-                                                    ? colors.accent 
-                                                    : (activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#F2F2F7') 
+                                                backgroundColor: isActive ? colors.accent : colors.background,
+                                                borderColor: isActive ? colors.accent : colors.border,
+                                                borderWidth: 1,
                                             }
                                         ]} 
                                         onPress={() => {
@@ -410,7 +413,7 @@ export default function FocusTimer({ onClose } = {}) {
                                     >
                                         <Text style={[
                                             styles.sidePresetText, 
-                                            { color: isActive ? (activeTheme === 'dark' ? '#000' : '#FFF') : colors.textPrimary }
+                                            { color: isActive ? colors.accentText : colors.textPrimary }
                                         ]}>{preset}m</Text>
                                     </Pressable>
                                 );
@@ -437,14 +440,15 @@ export default function FocusTimer({ onClose } = {}) {
                                 style={({ pressed }) => [
                                     {
                                         marginTop: 8,
-                                        paddingVertical: 6,
-                                        paddingHorizontal: 12,
-                                        borderRadius: 20,
-                                        backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#F2F2F7',
+                                        paddingVertical: 5,
+                                        paddingHorizontal: 10,
+                                        borderRadius: 6,
+                                        backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                        borderColor: colors.border,
+                                        borderWidth: 1,
                                         flexDirection: 'row',
                                         alignItems: 'center',
                                         gap: 6,
-                                        opacity: pressed ? 0.8 : 1,
                                     }
                                 ]}
                             >
@@ -456,9 +460,9 @@ export default function FocusTimer({ onClose } = {}) {
                                         })
                                     }]
                                 }}>
-                                    <IconDice size={14} color={colors.accent} />
+                                    <IconDice size={14} color={colors.activeIcon} />
                                 </Animated.View>
-                                <Text style={{ fontSize: 12, fontFamily: 'SpaceGrotesk-Bold', color: colors.accent }}>Random</Text>
+                                <Text style={{ fontSize: 12, fontFamily: 'SpaceGrotesk-Bold', fontWeight: '600', color: colors.textPrimary }}>Random</Text>
                             </Pressable>
                         </View>
 
@@ -471,9 +475,9 @@ export default function FocusTimer({ onClose } = {}) {
                                         style={[
                                             styles.sidePresetButton, 
                                             { 
-                                                backgroundColor: isActive 
-                                                    ? colors.accent 
-                                                    : (activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : '#F2F2F7') 
+                                                backgroundColor: isActive ? colors.accent : colors.background,
+                                                borderColor: isActive ? colors.accent : colors.border,
+                                                borderWidth: 1,
                                             }
                                         ]} 
                                         onPress={() => {
@@ -483,7 +487,7 @@ export default function FocusTimer({ onClose } = {}) {
                                     >
                                         <Text style={[
                                             styles.sidePresetText, 
-                                            { color: isActive ? (activeTheme === 'dark' ? '#000' : '#FFF') : colors.textPrimary }
+                                            { color: isActive ? colors.accentText : colors.textPrimary }
                                         ]}>{preset}m</Text>
                                     </Pressable>
                                 );
@@ -497,8 +501,8 @@ export default function FocusTimer({ onClose } = {}) {
                             maximumValue={120}
                             value={customMinutes}
                             onValueChange={(val) => setCustomMinutes(val)}
-                            activeColor={colors.accent}
-                            inactiveColor={activeTheme === 'dark' ? 'rgba(255,255,255,0.1)' : '#F2F2F7'}
+                            activeColor={colors.activeIcon}
+                            inactiveColor={colors.border}
                         />
 
                         <AppButton
@@ -515,12 +519,12 @@ export default function FocusTimer({ onClose } = {}) {
                         {!hasNotificationPermission && (
                             <Pressable 
                                 onPress={enableNotifications}
-                                style={{ marginTop: 16, alignItems: 'center' }}
+                                style={{ marginTop: 14, alignItems: 'center' }}
                             >
                                 <Text style={{ 
                                     fontFamily: 'SpaceGrotesk-Bold', 
-                                    fontSize: 14, 
-                                    color: colors.accent,
+                                    fontSize: 13, 
+                                    color: colors.activeIcon,
                                     textDecorationLine: 'underline' 
                                 }}>
                                     enable notification to see the progress
@@ -538,13 +542,9 @@ const styles = StyleSheet.create({
     container: {
         marginHorizontal: 16,
         marginBottom: 20,
-        borderRadius: 20,
-        padding: 12,
+        borderRadius: 6,
+        padding: 14,
         borderWidth: 1,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowRadius: 12,
-        elevation: 2,
     },
     header: {
         flexDirection: 'row',
@@ -553,16 +553,16 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
     iconWrap: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: 30,
+        height: 30,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
     closeButton: {
         width: 30,
         height: 30,
-        borderRadius: 15,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -624,13 +624,14 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        paddingVertical: 12,
-        paddingHorizontal: 24,
-        borderRadius: 16,
+        paddingVertical: 10,
+        paddingHorizontal: 20,
+        borderRadius: 6,
     },
     stopButtonText: {
-        fontSize: 15,
+        fontSize: 14,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     topSection: {
         flexDirection: 'row',
@@ -664,14 +665,15 @@ const styles = StyleSheet.create({
     },
     sidePresetButton: {
         paddingVertical: 6,
-        paddingHorizontal: 16,
-        borderRadius: 12,
+        paddingHorizontal: 14,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
     sidePresetText: {
-        fontSize: 14,
+        fontSize: 13,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     customTimerContainer: {
         marginTop: 5,
@@ -690,21 +692,17 @@ const styles = StyleSheet.create({
     wavySliderThumb: {
         position: 'absolute',
         top: 10, 
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.8,
-        shadowRadius: 8,
-        elevation: 4,
+        width: 18,
+        height: 18,
+        borderRadius: 6,
     },
     startButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        paddingVertical: 14,
-        borderRadius: 16,
+        paddingVertical: 13,
+        borderRadius: 6,
         marginTop: 5,
     },
 });

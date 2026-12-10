@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TitleCard } from '../../appDesign/cards';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
@@ -37,6 +37,8 @@ import {
     toggleSubmissionUpvote,
     TopicFolder,
 } from '../../services/notesService';
+
+const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 const FileItem = ({
     file,
@@ -141,21 +143,21 @@ const FileItem = ({
 
     return (
         <Pressable
-            style={[
+            style={({ pressed }) => [
                 styles.fileCard,
                 {
-                    backgroundColor: colors.background,
-                    borderColor: isPinned ? colors.accent : colors.border,
-                    borderWidth: isPinned ? 1 : StyleSheet.hairlineWidth,
+                    backgroundColor: pressed ? colors.cardPressed : colors.background,
+                    borderColor: colors.border,
+                    borderWidth: 1,
                 },
             ]}
             onPress={handleOpen}
         >
             <View style={styles.fileLeft}>
                 {isCode ? (
-                    <IconFileCode color={colors.accent} size={24} />
+                    <IconFileCode color={colors.activeIcon} size={22} />
                 ) : (
-                    <IconFileText color={colors.accent} size={24} />
+                    <IconFileText color={colors.activeIcon} size={22} />
                 )}
                 <View style={{ flex: 1 }}>
                     <View style={styles.titleRow}>
@@ -189,47 +191,43 @@ const FileItem = ({
             <View style={styles.fileRight}>
                 <Pressable
                     onPress={() => onTogglePin(file)}
-                    style={[
+                    style={({ pressed }) => [
                         styles.downloadButton,
                         {
-                            backgroundColor: isPinned
-                                ? colors.accent + '20'
-                                : activeTheme === 'dark'
-                                ? 'rgba(255, 255, 255, 0.05)'
-                                : 'rgba(0, 0, 0, 0.04)',
+                            backgroundColor: pressed ? colors.cardPressed : colors.card,
+                            borderColor: colors.border,
+                            borderWidth: 1,
                         },
                     ]}
                 >
                     <Ionicons
                         name={isPinned ? 'pin' : 'pin-outline'}
-                        size={16}
-                        color={isPinned ? colors.accent : colors.textSecondary}
+                        size={15}
+                        color={isPinned ? colors.activeIcon : colors.textSecondary}
                     />
                 </Pressable>
 
                 {!isOwnNote && (
                     <Pressable
                         onPress={() => onToggleUpvote(file)}
-                        style={[
+                        style={({ pressed }) => [
                             styles.upvotePill,
                             {
-                                backgroundColor: isUpvoted
-                                    ? colors.accent + '20'
-                                    : activeTheme === 'dark'
-                                    ? 'rgba(255, 255, 255, 0.05)'
-                                    : 'rgba(0, 0, 0, 0.04)',
+                                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             },
                         ]}
                     >
                         <IconArrowBigUp
-                            color={isUpvoted ? colors.accent : colors.textSecondary}
+                            color={isUpvoted ? colors.activeIcon : colors.textSecondary}
                             size={15}
-                            fill={isUpvoted ? colors.accent : 'transparent'}
+                            fill={isUpvoted ? colors.activeIcon : 'transparent'}
                         />
                         <Text
                             style={[
                                 styles.upvoteText,
-                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                { color: isUpvoted ? colors.activeIcon : colors.textSecondary },
                             ]}
                         >
                             {file.upvotesCount}
@@ -241,20 +239,19 @@ const FileItem = ({
                     <Pressable
                         onPress={() => onDelete(file)}
                         disabled={isDeleting}
-                        style={[
+                        style={({ pressed }) => [
                             styles.downloadButton,
                             {
-                                backgroundColor:
-                                    activeTheme === 'dark'
-                                        ? 'rgba(255, 94, 126, 0.12)'
-                                        : 'rgba(229, 75, 75, 0.08)',
+                                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             },
                         ]}
                     >
                         {isDeleting ? (
                             <ActivityIndicator size="small" color={colors.destructive} />
                         ) : (
-                            <IconTrash color={colors.destructive} size={16} />
+                            <IconTrash color={colors.destructive} size={15} />
                         )}
                     </Pressable>
                 )}
@@ -264,29 +261,27 @@ const FileItem = ({
                         style={[
                             styles.codeBadge,
                             {
-                                backgroundColor:
-                                    activeTheme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
+                                borderColor: colors.pillBorder,
                             },
                         ]}
                     >
-                        <Text style={[styles.codeBadgeText, { color: colors.accent }]}>{typeLabel}</Text>
+                        <Text style={[styles.codeBadgeText, { color: colors.textSecondary }]}>{typeLabel}</Text>
                     </View>
                 ) : (
                     <>
                         {!isDownloaded && !isDownloading && (
                             <Pressable
                                 onPress={handleDownload}
-                                style={[
+                                style={({ pressed }) => [
                                     styles.downloadButton,
                                     {
-                                        backgroundColor:
-                                            activeTheme === 'dark'
-                                                ? 'rgba(255, 255, 255, 0.05)'
-                                                : 'rgba(0, 0, 0, 0.04)',
+                                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                        borderColor: colors.border,
+                                        borderWidth: 1,
                                     },
                                 ]}
                             >
-                                <IconDownload color={colors.textSecondary} size={18} />
+                                <IconDownload color={colors.textPrimary} size={16} />
                             </Pressable>
                         )}
                         {isDownloaded && !isDownloading && (
@@ -294,14 +289,13 @@ const FileItem = ({
                                 style={[
                                     styles.downloadButton,
                                     {
-                                        backgroundColor:
-                                            activeTheme === 'dark'
-                                                ? 'rgba(52, 199, 89, 0.15)'
-                                                : 'rgba(52, 199, 89, 0.1)',
+                                        backgroundColor: colors.card,
+                                        borderColor: colors.border,
+                                        borderWidth: 1,
                                     },
                                 ]}
                             >
-                                <IconCheck color="#34C759" size={18} />
+                                <IconCheck color={colors.activeIcon} size={16} />
                             </View>
                         )}
                     </>
@@ -384,10 +378,11 @@ const TopicAccordion = ({
                     styles.topicWrapper,
                     {
                         backgroundColor: colors.card,
-                        shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+                        borderColor: colors.border,
+                        borderWidth: 1,
                         transform: [{ scale: scaleAnim }],
                         zIndex: 1,
-                        marginHorizontal: -8,
+                        marginHorizontal: 0,
                     },
                 ]}
             >
@@ -399,17 +394,17 @@ const TopicAccordion = ({
                 >
                     <View style={styles.topicHeaderLeft}>
                         {isTopicOpen ? (
-                            <IconFolderOpen color={colors.accent} size={22} />
+                            <IconFolderOpen color={colors.activeIcon} size={20} />
                         ) : (
-                            <IconFolder color={colors.textSecondary} size={22} />
+                            <IconFolder color={colors.textSecondary} size={20} />
                         )}
                         <Tree
                             title={topicFolder.topic}
-                            style={[styles.topicTitle, { color: isTopicOpen ? colors.accent : colors.textPrimary }]}
+                            style={[styles.topicTitle, { color: isTopicOpen ? colors.activeIcon : colors.textPrimary }]}
                         />
                     </View>
                     <Animated.View style={{ transform: [{ rotate }] }}>
-                        <IconChevronRight color={isTopicOpen ? colors.accent : colors.textSecondary} size={20} />
+                        <IconChevronRight color={isTopicOpen ? colors.activeIcon : colors.textSecondary} size={18} />
                     </Animated.View>
                 </Pressable>
             </Animated.View>
@@ -419,12 +414,11 @@ const TopicAccordion = ({
                     styles.filesContainer,
                     {
                         backgroundColor: colors.card,
-                        borderBottomLeftRadius: 20,
-                        borderBottomRightRadius: 20,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowRadius: 10,
-                        elevation: 2,
+                        borderColor: colors.border,
+                        borderWidth: isTopicOpen ? 1 : 0,
+                        borderTopWidth: 0,
+                        borderBottomLeftRadius: 6,
+                        borderBottomRightRadius: 6,
                         zIndex: -1,
                         opacity: expandAnim,
                         maxHeight: isTopicOpen
@@ -791,41 +785,36 @@ const styles = StyleSheet.create({
         paddingLeft: 4,
     },
     topicWrapper: {
-        borderRadius: 20,
+        borderRadius: 6,
         overflow: 'hidden',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     topicHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 14,
-        paddingHorizontal: 16,
+        paddingVertical: 13,
+        paddingHorizontal: 14,
     },
     topicHeaderLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 10,
     },
     topicTitle: {
         fontSize: 15,
     },
     filesContainer: {
         paddingVertical: 12,
-        paddingHorizontal: 8,
+        paddingHorizontal: 10,
         gap: 8,
     },
     fileCard: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 12,
+        paddingVertical: 11,
         paddingHorizontal: 10,
-        borderRadius: 16,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: 6,
     },
     fileLeft: {
         flexDirection: 'row',
@@ -850,7 +839,7 @@ const styles = StyleSheet.create({
         gap: 3,
         paddingHorizontal: 6,
         paddingVertical: 2,
-        borderRadius: 8,
+        borderRadius: 4,
     },
     pinnedText: {
         fontSize: 10,
@@ -873,24 +862,27 @@ const styles = StyleSheet.create({
         gap: 4,
         paddingHorizontal: 8,
         paddingVertical: 6,
-        borderRadius: 10,
+        borderRadius: 6,
     },
     upvoteText: {
         fontSize: 12,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     downloadButton: {
         padding: 7,
-        borderRadius: 8,
+        borderRadius: 6,
     },
     codeBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 5,
-        borderRadius: 8,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        borderWidth: 1,
     },
     codeBadgeText: {
         fontSize: 11,
-        fontFamily: 'SpaceGrotesk-Bold',
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
     },
     progressContainer: {
         flexDirection: 'row',

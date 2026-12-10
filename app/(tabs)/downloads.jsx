@@ -11,7 +11,6 @@ import Header, { useHeaderHeight } from '../../appDesign/header';
 import { OfflineManager } from '../../logic/OfflineManager';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { AppButton } from '../../appDesign/button';
-import { LinearGradient } from 'expo-linear-gradient';
 import useRewardedAd from '../../hooks/useRewardedAd';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -38,8 +37,7 @@ const DownloadCard = ({ note, colors, activeTheme, isSelectionMode, isSelected, 
             { 
                 backgroundColor: colors.card, 
                 borderColor: colors.border, 
-                borderWidth: StyleSheet.hairlineWidth,
-                shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+                borderWidth: 1,
                 transform: [{ scale: scaleAnim }],
                 opacity: (note.read && !isSelected) ? 0.65 : 1
             }
@@ -56,8 +54,8 @@ const DownloadCard = ({ note, colors, activeTheme, isSelectionMode, isSelected, 
             </Text>
             
             {!isSelectionMode && (
-                <Pressable onPress={() => onDelete(note.url)} style={[styles.actionBtn, { backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]}>
-                    <IconTrash size={18} color={colors.destructive} />
+                <Pressable onPress={() => onDelete(note.url)} style={[styles.actionBtn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <IconTrash size={16} color={colors.destructive} />
                 </Pressable>
             )}
         </View>
@@ -68,31 +66,33 @@ const DownloadCard = ({ note, colors, activeTheme, isSelectionMode, isSelected, 
                     <View style={[
                         styles.typeBadge, 
                         { 
-                            backgroundColor: isSelected ? colors.accent : (note.read ? '#00E67615' : colors.destructive + '15'),
+                            backgroundColor: isSelected ? colors.accent : colors.background,
+                            borderColor: isSelected ? colors.accent : colors.pillBorder,
+                            borderWidth: 1,
                             flexDirection: 'row',
                             alignItems: 'center',
-                            borderRadius: 16,
-                            paddingVertical: 6,
-                            paddingHorizontal: 10,
+                            borderRadius: 4,
+                            paddingVertical: 4,
+                            paddingHorizontal: 8,
                         }
                     ]}>
                         <Text style={[
                             styles.typeText, 
-                            { color: isSelected ? '#FFF' : (note.read ? '#00E676' : colors.destructive) }
+                            { color: isSelected ? colors.accentText : (note.read ? colors.activeIcon : colors.destructive) }
                         ]}>
                             {isSelected ? 'SELECTED' : (note.read ? 'READ' : 'UNREAD')}
                         </Text>
 
                         {!isSelected && (
                             <>
-                                <View style={{ width: 1, height: 12, backgroundColor: note.read ? '#00E67640' : colors.destructive + '40', marginHorizontal: 8 }} />
-                                {note.read ? <IconEyeOff size={14} color="#00E676" /> : <IconEye size={14} color={colors.destructive} />}
+                                <View style={{ width: 1, height: 11, backgroundColor: colors.border, marginHorizontal: 6 }} />
+                                {note.read ? <IconEyeOff size={13} color={colors.activeIcon} /> : <IconEye size={13} color={colors.destructive} />}
                             </>
                         )}
                         {isSelected && (
                             <>
-                                <View style={{ width: 1, height: 12, backgroundColor: '#FFFFFF40', marginHorizontal: 8 }} />
-                                <IconCheck size={14} color="#FFF" />
+                                <View style={{ width: 1, height: 11, backgroundColor: colors.accentText, marginHorizontal: 6 }} />
+                                <IconCheck size={13} color={colors.accentText} />
                             </>
                         )}
                     </View>
@@ -105,22 +105,24 @@ const DownloadCard = ({ note, colors, activeTheme, isSelectionMode, isSelected, 
                         <View style={[
                             styles.typeBadge, 
                             { 
-                                backgroundColor: colors.accent + '15',
+                                backgroundColor: colors.background,
+                                borderColor: colors.pillBorder,
+                                borderWidth: 1,
                                 flexDirection: 'row',
                                 alignItems: 'center',
-                                borderRadius: 16,
-                                paddingVertical: 6,
-                                paddingHorizontal: 10,
+                                borderRadius: 4,
+                                paddingVertical: 4,
+                                paddingHorizontal: 8,
                             }
                         ]}>
                             <Text style={[
                                 styles.typeText, 
-                                { color: colors.accent }
+                                { color: colors.textPrimary }
                             ]}>
                                 EXPORT
                             </Text>
-                            <View style={{ width: 1, height: 12, backgroundColor: colors.accent + '40', marginHorizontal: 8 }} />
-                            <IconFileExport size={14} color={colors.accent} />
+                            <View style={{ width: 1, height: 11, backgroundColor: colors.border, marginHorizontal: 6 }} />
+                            <IconFileExport size={13} color={colors.activeIcon} />
                         </View>
                     </Pressable>
                 </View>
@@ -259,24 +261,26 @@ export default function SavedNotes() {
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             <Header title="Offline Library" />
             
-            <View style={[styles.tabsWrapper, { paddingTop: headerHeight + 12 }]}>
+            <View style={[styles.tabsWrapper, { paddingTop: headerHeight + 12, borderBottomColor: colors.border }]}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContainer}>
                 {tabs.map(tab => {
                   const isActive = activeTab === tab;
-                  const tabColor = tab === 'Read' ? '#00E676' : tab === 'Unread' ? colors.destructive : colors.accent;
                   return (
                     <Pressable
                       key={tab}
                       style={[
                         styles.tabButton,
-                        { backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' },
-                        isActive && { backgroundColor: tabColor }
+                        {
+                          backgroundColor: isActive ? colors.accent : colors.card,
+                          borderColor: isActive ? colors.accent : colors.border,
+                          borderWidth: 1,
+                        },
                       ]}
                       onPress={() => setActiveTab(tab)}
                     >
                       <Text style={[
                         styles.tabText,
-                        { color: isActive ? '#FFFFFF' : tabColor }
+                        { color: isActive ? colors.accentText : colors.textPrimary }
                       ]}>
                         {tab}
                       </Text>
@@ -304,7 +308,7 @@ export default function SavedNotes() {
                         <IconFileText size={64} color={colors.textSecondary} opacity={0.5} />
                         <Mountain title="No offline notes" style={{ marginTop: 16, color: colors.textPrimary }} />
                         <Text style={[styles.emptyText, { color: colors.textSecondary, marginTop: 8 }]}>
-                            You haven't saved any offline notes yet.
+                            You haven&apos;t saved any offline notes yet.
                         </Text>
                     </View>
                 ) : (
@@ -374,38 +378,30 @@ export default function SavedNotes() {
 
             <Modal visible={deleteConfirmTarget !== null} transparent={true} animationType="fade" onRequestClose={() => setDeleteConfirmTarget(null)}>
                 <View style={styles.modalOverlay}>
-                    <View style={styles.glowingWrapper}>
-                        <LinearGradient
-                            colors={[colors.destructive, colors.destructive + '30']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={styles.gradientBorder}
-                        >
-                            <View style={[styles.innerGlowCard, { backgroundColor: activeTheme === 'dark' ? '#0F1A24' : '#FFFFFF' }]}>
-                                <View style={[styles.modalIconWrap, { backgroundColor: colors.destructive + '20', alignSelf: 'center' }]}>
-                                    <IconTrash size={32} color={colors.destructive} />
-                                </View>
-                                <Mountain title="Delete Note?" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                                <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                                    {deleteConfirmTarget === 'bulk' ? `Are you sure you want to delete these ${selectedNotes.length} notes?` : 'Are you sure you want to delete this note?'}
-                                </Text>
-                                <View style={styles.actionGridInner}>
-                                    <AppButton 
-                                        title="Yes, Delete it" 
-                                        icon={IconTrash} 
-                                        onPress={confirmDelete} 
-                                        style={[styles.fullWidthButton, { backgroundColor: colors.destructive }]} 
-                                    />
-                                    <AppButton 
-                                        title="Cancel" 
-                                        icon={IconX} 
-                                        variant="secondary" 
-                                        onPress={() => setDeleteConfirmTarget(null)} 
-                                        style={styles.fullWidthButton} 
-                                    />
-                                </View>
-                            </View>
-                        </LinearGradient>
+                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
+                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
+                            <IconTrash size={28} color={colors.destructive} />
+                        </View>
+                        <Mountain title="Delete Note?" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
+                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+                            {deleteConfirmTarget === 'bulk' ? `Are you sure you want to delete these ${selectedNotes.length} notes?` : 'Are you sure you want to delete this note?'}
+                        </Text>
+                        <View style={styles.actionGridInner}>
+                            <AppButton 
+                                title="Yes, Delete it" 
+                                icon={IconTrash} 
+                                variant="destructive"
+                                onPress={confirmDelete} 
+                                style={styles.fullWidthButton} 
+                            />
+                            <AppButton 
+                                title="Cancel" 
+                                icon={IconX} 
+                                variant="secondary" 
+                                onPress={() => setDeleteConfirmTarget(null)} 
+                                style={styles.fullWidthButton} 
+                            />
+                        </View>
                     </View>
                 </View>
             </Modal>
@@ -413,39 +409,30 @@ export default function SavedNotes() {
             {/* Export Ad Confirmation Modal */}
             <Modal visible={exportConfirmTarget !== null} transparent={true} animationType="fade" onRequestClose={() => setExportConfirmTarget(null)}>
                 <View style={styles.modalOverlay}>
-                    <View style={styles.glowingWrapper}>
-                        <LinearGradient
-                            colors={[colors.accent, colors.accent + '30']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={styles.gradientBorder}
-                        >
-                            <View style={[styles.innerGlowCard, { backgroundColor: activeTheme === 'dark' ? '#0F1A24' : '#FFFFFF' }]}>
-                                <View style={[styles.modalIconWrap, { backgroundColor: colors.accent + '20', alignSelf: 'center' }]}>
-                                    <IconFileExport size={32} color={colors.accent} />
-                                </View>
-                                <Mountain title="Export File" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                                <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                                    A short video ad will play to support the app. After it finishes, you can save the PDF to your device.
-                                </Text>
-                                <View style={styles.actionGridInner}>
-                                    <AppButton 
-                                        title={adLoaded ? "Watch Ad & Export" : "Loading Ad..."} 
-                                        icon={IconPlayerPlay} 
-                                        onPress={handleExportConfirm} 
-                                        disabled={!adLoaded}
-                                        style={[styles.fullWidthButton, { backgroundColor: colors.accent }]} 
-                                    />
-                                    <AppButton 
-                                        title="Cancel" 
-                                        icon={IconX} 
-                                        variant="secondary" 
-                                        onPress={() => setExportConfirmTarget(null)} 
-                                        style={styles.fullWidthButton} 
-                                    />
-                                </View>
-                            </View>
-                        </LinearGradient>
+                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
+                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
+                            <IconFileExport size={28} color={colors.activeIcon} />
+                        </View>
+                        <Mountain title="Export File" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
+                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+                            A short video ad will play to support the app. After it finishes, you can save the PDF to your device.
+                        </Text>
+                        <View style={styles.actionGridInner}>
+                            <AppButton 
+                                title={adLoaded ? "Watch Ad & Export" : "Loading Ad..."} 
+                                icon={IconPlayerPlay} 
+                                onPress={handleExportConfirm} 
+                                disabled={!adLoaded}
+                                style={styles.fullWidthButton} 
+                            />
+                            <AppButton 
+                                title="Cancel" 
+                                icon={IconX} 
+                                variant="secondary" 
+                                onPress={() => setExportConfirmTarget(null)} 
+                                style={styles.fullWidthButton} 
+                            />
+                        </View>
                     </View>
                 </View>
             </Modal>
@@ -453,31 +440,22 @@ export default function SavedNotes() {
             {/* Export Success Modal */}
             <Modal visible={exportSuccessVisible} transparent={true} animationType="fade" onRequestClose={() => setExportSuccessVisible(false)}>
                 <View style={styles.modalOverlay}>
-                    <View style={styles.glowingWrapper}>
-                        <LinearGradient
-                            colors={['#00E676', '#00E67630']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={styles.gradientBorder}
-                        >
-                            <View style={[styles.innerGlowCard, { backgroundColor: activeTheme === 'dark' ? '#0F1A24' : '#FFFFFF' }]}>
-                                <View style={[styles.modalIconWrap, { backgroundColor: '#00E67620', alignSelf: 'center' }]}>
-                                    <IconCheck size={32} color="#00E676" />
-                                </View>
-                                <Mountain title="Export Successful!" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                                <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                                    Your PDF file has been safely exported to your device's folder.
-                                </Text>
-                                <View style={styles.actionGridInner}>
-                                    <AppButton 
-                                        title="Awesome" 
-                                        icon={IconCheck} 
-                                        onPress={() => setExportSuccessVisible(false)} 
-                                        style={[styles.fullWidthButton, { backgroundColor: '#00E676' }]} 
-                                    />
-                                </View>
-                            </View>
-                        </LinearGradient>
+                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
+                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
+                            <IconCheck size={28} color={colors.activeIcon} />
+                        </View>
+                        <Mountain title="Export Successful!" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
+                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+                            Your PDF file has been safely exported to your device&apos;s folder.
+                        </Text>
+                        <View style={styles.actionGridInner}>
+                            <AppButton 
+                                title="Awesome" 
+                                icon={IconCheck} 
+                                onPress={() => setExportSuccessVisible(false)} 
+                                style={styles.fullWidthButton} 
+                            />
+                        </View>
                     </View>
                 </View>
             </Modal>
@@ -507,41 +485,37 @@ const styles = StyleSheet.create({
     tabsWrapper: {
         width: '100%',
         paddingBottom: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(150,150,150,0.2)',
+        borderBottomWidth: 1,
     },
     tabsContainer: {
         paddingHorizontal: 16,
         gap: 8,
     },
     tabButton: {
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-        borderRadius: 20,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 6,
         justifyContent: 'center',
         alignItems: 'center',
     },
     tabText: {
         fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 14,
+        fontWeight: '600',
+        fontSize: 13,
     },
 
     // Card Styles
     profileCard: {
         flexDirection: 'column',
         alignItems: 'stretch',
-        paddingHorizontal: 16,
-        paddingVertical: 16,
-        borderRadius: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowRadius: 24,
-        elevation: 4,
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+        borderRadius: 6,
     },
     avatarCircle: {
         width: 40,
         height: 40,
-        borderRadius: 20,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: 12,
@@ -551,22 +525,24 @@ const styles = StyleSheet.create({
     },
     nameText: {
         fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 16,
+        fontWeight: '600',
+        fontSize: 15,
         marginBottom: 2,
     },
     typeBadge: {
-        paddingHorizontal: 10,
+        paddingHorizontal: 8,
         paddingVertical: 4,
-        borderRadius: 8,
+        borderRadius: 4,
         alignSelf: 'flex-start',
     },
     typeText: {
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
         fontSize: 11,
     },
     actionBtn: {
         padding: 6,
-        borderRadius: 8,
+        borderRadius: 6,
     },
     
     // Selection Bar styles
@@ -578,29 +554,21 @@ const styles = StyleSheet.create({
     // Modal styles
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: 'rgba(0,0,0,0.6)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 24,
     },
-    glowingWrapper: {
-        width: '100%',
-        borderRadius: 24,
-        padding: 2,
-    },
-    gradientBorder: {
-        borderRadius: 24,
-        padding: 1,
-    },
     innerGlowCard: {
-        borderRadius: 23,
+        width: '100%',
+        borderRadius: 6,
         padding: 24,
         alignItems: 'center',
     },
     modalIconWrap: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: 56,
+        height: 56,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 16,

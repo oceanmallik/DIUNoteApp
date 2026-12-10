@@ -1,4 +1,3 @@
-import { BlurView } from 'expo-blur';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconArrowLeft } from '@tabler/icons-react-native';
@@ -11,7 +10,7 @@ export const fonts = {
 
 export function useHeaderHeight() {
   const insets = useSafeAreaInsets();
-  return 60 + insets.top;
+  return 56 + insets.top;
 }
 
 /**
@@ -22,22 +21,27 @@ export function useHeaderHeight() {
  * @param {any} [props.leftComponent]
  */
 export default function Header({ title, showBack = false, rightComponent = null, leftComponent = null }) {
-  const { colors, activeTheme } = useAppTheme();
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const router = useRouter();
 
   return (
-    <View style={[styles.topBar, { height: headerHeight, paddingTop: insets.top }]}>
-      <BlurView intensity={80} tint={colors.blurTint} style={StyleSheet.absoluteFill}>
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: activeTheme === 'dark' ? 'rgba(4, 17, 22, 0.85)' : 'rgba(244, 239, 230, 0.85)' }]} />
-      </BlurView>
-      <View style={[styles.bottomBorder, { backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }]} />
-      
+    <View
+      style={[
+        styles.topBar,
+        {
+          height: headerHeight,
+          paddingTop: insets.top,
+          backgroundColor: colors.surfaceElevated,
+          borderBottomColor: colors.border,
+        },
+      ]}
+    >
       <View style={styles.contentContainer}>
         {showBack ? (
           <Pressable onPress={() => router.back()} style={styles.leftContainer}>
-            <IconArrowLeft color={colors.textPrimary} size={24} />
+            <IconArrowLeft color={colors.textPrimary} size={22} />
           </Pressable>
         ) : leftComponent ? (
           <View style={styles.leftContainer}>
@@ -63,13 +67,7 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 10,
     width: '100%',
-  },
-  bottomBorder: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   contentContainer: {
     flex: 1,
@@ -97,10 +95,11 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   galaxy: {
-    fontSize: 20,
+    fontSize: 18,
     fontFamily: fonts.bold,
+    fontWeight: '600',
     textAlign: 'center',
-    letterSpacing: 0.3,
-    paddingHorizontal: 40,
+    letterSpacing: 0.2,
+    paddingHorizontal: 44,
   },
 });

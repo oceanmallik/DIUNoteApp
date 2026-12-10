@@ -53,7 +53,7 @@ export default function CodeViewer() {
     const titleParam = Array.isArray(params.title) ? params.title[0] : params.title;
     const subjectParam = Array.isArray(params.subject) ? params.subject[0] : params.subject;
 
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const { session, profile, refreshProfile } = useAuth();
     const headerHeight = useHeaderHeight();
     const insets = useSafeAreaInsets();
@@ -218,8 +218,8 @@ export default function CodeViewer() {
         );
     };
 
-    const codeSurfaceBg = activeTheme === 'dark' ? '#041116' : '#F4EFE6';
-    const lineNumberColor = activeTheme === 'dark' ? '#4E6B70' : '#9B928D';
+    const codeSurfaceBg = colors.surfaceElevated;
+    const lineNumberColor = colors.textMuted;
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -245,40 +245,37 @@ export default function CodeViewer() {
                                 {
                                     backgroundColor: colors.card,
                                     borderColor: colors.border,
-                                    shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
                                 },
                             ]}
                         >
                             <View style={styles.metaTopRow}>
-                                <View style={[styles.langBadge, { backgroundColor: colors.accent + '20' }]}>
-                                    <IconFileCode color={colors.accent} size={16} />
-                                    <Text style={[styles.langBadgeText, { color: colors.accent }]}>
-                                        {languageLabel}
+                                <View style={[styles.langBadge, { borderColor: colors.pillBorder }]}>
+                                    <IconFileCode color={colors.activeIcon} size={14} />
+                                    <Text style={[styles.langBadgeText, { color: colors.textSecondary }]}>
+                                        {languageLabel.toUpperCase()}
                                     </Text>
                                 </View>
                                 <View style={styles.metaRightRow}>
                                     {!isOwnNote && (
                                         <Pressable
                                             onPress={handleToggleUpvote}
-                                            style={[
+                                            style={({ pressed }) => [
                                                 styles.upvotePill,
                                                 {
-                                                    backgroundColor: isUpvoted
-                                                        ? colors.accent + '20'
-                                                        : colors.background,
-                                                    borderColor: isUpvoted ? colors.accent : colors.border,
+                                                    backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                                    borderColor: colors.border,
                                                 },
                                             ]}
                                         >
                                             <IconArrowBigUp
-                                                color={isUpvoted ? colors.accent : colors.textSecondary}
+                                                color={isUpvoted ? colors.activeIcon : colors.textSecondary}
                                                 size={15}
-                                                fill={isUpvoted ? colors.accent : 'transparent'}
+                                                fill={isUpvoted ? colors.activeIcon : 'transparent'}
                                             />
                                             <Text
                                                 style={[
                                                     styles.upvoteText,
-                                                    { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                                    { color: isUpvoted ? colors.activeIcon : colors.textSecondary },
                                                 ]}
                                             >
                                                 {submission?.upvotes_count ?? 0}
@@ -323,26 +320,25 @@ export default function CodeViewer() {
                                     style={({ pressed }) => [
                                         styles.actionBtn,
                                         {
-                                            backgroundColor: copied ? '#34C759' : colors.accent,
-                                            opacity: pressed ? 0.85 : 1,
+                                            backgroundColor: copied
+                                                ? colors.accent
+                                                : pressed
+                                                ? colors.cardPressed
+                                                : colors.background,
+                                            borderColor: copied ? colors.accent : colors.border,
+                                            borderWidth: 1,
                                         },
                                     ]}
                                 >
                                     {copied ? (
-                                        <IconCheck color="#FFFFFF" size={18} />
+                                        <IconCheck color={colors.accentText} size={16} />
                                     ) : (
-                                        <IconCopy color={activeTheme === 'dark' ? '#02090C' : '#FFFFFF'} size={18} />
+                                        <IconCopy color={colors.textPrimary} size={16} />
                                     )}
                                     <Text
                                         style={[
                                             styles.actionBtnText,
-                                            {
-                                                color: copied
-                                                    ? '#FFFFFF'
-                                                    : activeTheme === 'dark'
-                                                    ? '#02090C'
-                                                    : '#FFFFFF',
-                                            },
+                                            { color: copied ? colors.accentText : colors.textPrimary },
                                         ]}
                                     >
                                         {copied ? 'Copied!' : 'Copy Code'}
@@ -354,13 +350,12 @@ export default function CodeViewer() {
                                     style={({ pressed }) => [
                                         styles.actionBtnSecondary,
                                         {
-                                            backgroundColor: colors.background,
+                                            backgroundColor: pressed ? colors.cardPressed : colors.background,
                                             borderColor: colors.border,
-                                            opacity: pressed ? 0.8 : 1,
                                         },
                                     ]}
                                 >
-                                    <IconShare color={colors.textPrimary} size={18} />
+                                    <IconShare color={colors.textPrimary} size={16} />
                                     <Text style={[styles.actionBtnText, { color: colors.textPrimary }]}>Share</Text>
                                 </Pressable>
 
@@ -371,19 +366,16 @@ export default function CodeViewer() {
                                         style={({ pressed }) => [
                                             styles.deleteBtn,
                                             {
-                                                backgroundColor:
-                                                    activeTheme === 'dark'
-                                                        ? 'rgba(255, 94, 126, 0.14)'
-                                                        : 'rgba(229, 75, 75, 0.1)',
-                                                borderColor: colors.destructive,
-                                                opacity: pressed || isDeleting ? 0.7 : 1,
+                                                backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                                borderColor: colors.border,
+                                                opacity: isDeleting ? 0.7 : 1,
                                             },
                                         ]}
                                     >
                                         {isDeleting ? (
                                             <ActivityIndicator size="small" color={colors.destructive} />
                                         ) : (
-                                            <IconTrash color={colors.destructive} size={18} />
+                                            <IconTrash color={colors.destructive} size={16} />
                                         )}
                                     </Pressable>
                                 )}
@@ -447,16 +439,17 @@ export default function CodeViewer() {
                             style={({ pressed }) => [
                                 {
                                     padding: 6,
-                                    borderRadius: 18,
-                                    backgroundColor: isPinned ? colors.accent + '20' : 'transparent',
-                                    opacity: pressed ? 0.7 : 1,
+                                    borderRadius: 6,
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
+                                    backgroundColor: pressed ? colors.cardPressed : colors.card,
                                 },
                             ]}
                         >
                             <Ionicons
                                 name={isPinned ? 'pin' : 'pin-outline'}
-                                size={22}
-                                color={isPinned ? colors.accent : colors.textPrimary}
+                                size={18}
+                                color={isPinned ? colors.activeIcon : colors.textPrimary}
                             />
                         </Pressable>
                     ) : null
@@ -477,14 +470,10 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
     },
     metaCard: {
-        borderRadius: 20,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: 6,
+        borderWidth: 1,
         padding: 16,
-        marginBottom: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
+        marginBottom: 14,
     },
     metaTopRow: {
         flexDirection: 'row',
@@ -501,26 +490,29 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        paddingHorizontal: 10,
+        paddingHorizontal: 8,
         paddingVertical: 5,
-        borderRadius: 12,
+        borderRadius: 6,
         borderWidth: 1,
     },
     upvoteText: {
         fontSize: 12,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     langBadge: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 12,
+        gap: 5,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        borderWidth: 1,
     },
     langBadgeText: {
-        fontSize: 12,
-        fontFamily: 'SpaceGrotesk-Bold',
+        fontSize: 11,
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
     },
     courseCode: {
         fontSize: 12,
@@ -544,7 +536,7 @@ const styles = StyleSheet.create({
     },
     actionRow: {
         flexDirection: 'row',
-        gap: 10,
+        gap: 8,
         marginTop: 14,
     },
     actionBtn: {
@@ -553,33 +545,34 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        paddingVertical: 11,
-        borderRadius: 14,
+        paddingVertical: 10,
+        borderRadius: 6,
     },
     actionBtnSecondary: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        paddingHorizontal: 18,
-        paddingVertical: 11,
-        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: 6,
         borderWidth: 1,
     },
     deleteBtn: {
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 14,
-        paddingVertical: 11,
-        borderRadius: 14,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 6,
         borderWidth: 1,
     },
     actionBtnText: {
-        fontSize: 14,
+        fontSize: 13,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     codeCard: {
-        borderRadius: 20,
+        borderRadius: 6,
         borderWidth: 1,
         overflow: 'hidden',
     },

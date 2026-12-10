@@ -1,18 +1,14 @@
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '../logic/AuthProvider';
 import { useAppTheme } from '../logic/ThemeProvider';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
 export default function Login() {
   const { session, initialized, authLoading, signInWithGoogle } = useAuth();
   const router = useRouter();
-  const { colors, activeTheme } = useAppTheme();
-
-  const googleScale = useRef(new Animated.Value(1)).current;
+  const { colors } = useAppTheme();
 
   useEffect(() => {
     if (initialized && session) {
@@ -37,7 +33,7 @@ export default function Login() {
       <View style={styles.contentWrapper}>
         <View style={styles.headerContainer}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
-            DIU <Text style={[styles.titleAccent, { color: colors.accent }]}>Notes</Text>
+            DIU <Text style={{ color: colors.activeIcon }}>Notes</Text>
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your campus, your notes.</Text>
         </View>
@@ -47,24 +43,28 @@ export default function Login() {
             styles.cardContainer,
             {
               backgroundColor: colors.card,
-              shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+              borderColor: colors.border,
             },
           ]}
         >
           <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Sign in with Google</Text>
 
-          <AnimatedPressable
-            style={[styles.button, { borderColor: colors.border, transform: [{ scale: googleScale }] }]}
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              {
+                backgroundColor: colors.accent,
+                opacity: authLoading || pressed ? 0.85 : 1,
+              },
+            ]}
             onPress={handleGoogleLogin}
             disabled={authLoading}
-            onPressIn={() => Animated.spring(googleScale, { toValue: 0.98, useNativeDriver: true }).start()}
-            onPressOut={() => Animated.spring(googleScale, { toValue: 1, useNativeDriver: true }).start()}
           >
-            <View style={[styles.iconWrap, { backgroundColor: colors.background }]}>
+            <View style={[styles.iconWrap, { backgroundColor: '#ffffff' }]}>
               {authLoading ? (
-                <ActivityIndicator size="small" color={colors.accent} />
+                <ActivityIndicator size="small" color={colors.accentText} />
               ) : (
-                <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Svg width={18} height={18} viewBox="0 0 24 24">
                   <Path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                     fill="#4285F4"
@@ -85,17 +85,26 @@ export default function Login() {
               )}
             </View>
             <View style={styles.btnTextBlock}>
-              <Text style={[styles.btnLabel, { color: colors.textPrimary }]}>
+              <Text style={[styles.btnLabel, { color: colors.accentText }]}>
                 {authLoading ? 'Signing in...' : 'Sign in with Google'}
               </Text>
-              <Text style={[styles.btnHint, { color: colors.textSecondary }]}>
-                Browsing is open to all • Uploading requires @diu.edu.bd
+              <Text style={[styles.btnHint, { color: colors.accentText, opacity: 0.75 }]}>
+                Uploading requires @diu.edu.bd
               </Text>
             </View>
-          </AnimatedPressable>
+          </Pressable>
 
-          <Pressable onPress={() => router.replace('/(tabs)' as any)} style={styles.skipButton}>
-            <Text style={[styles.skipText, { color: colors.textSecondary }]}>Continue browsing without signing in</Text>
+          <Pressable
+            onPress={() => router.replace('/(tabs)' as any)}
+            style={({ pressed }) => [
+              styles.skipButton,
+              {
+                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.skipText, { color: colors.textPrimary }]}>Continue browsing</Text>
           </Pressable>
         </View>
       </View>
@@ -110,51 +119,48 @@ const styles = StyleSheet.create({
   contentWrapper: {
     flex: 1,
     justifyContent: 'center',
-    padding: 24,
+    padding: 20,
   },
   headerContainer: {
-    marginBottom: 40,
+    marginBottom: 28,
     alignItems: 'center',
   },
   title: {
-    fontSize: 34,
+    fontSize: 32,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
     marginBottom: 6,
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
-  titleAccent: {},
   subtitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Regular',
   },
   cardContainer: {
-    borderRadius: 24,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 16,
-    elevation: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    padding: 20,
     gap: 12,
   },
   sectionLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   button: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    borderRadius: 6,
   },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -162,20 +168,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   btnLabel: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
-    marginBottom: 2,
+    fontWeight: '600',
+    marginBottom: 1,
   },
   btnHint: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: 'SpaceGrotesk-Regular',
   },
   skipButton: {
-    paddingVertical: 10,
+    paddingVertical: 11,
+    borderRadius: 6,
+    borderWidth: 1,
     alignItems: 'center',
   },
   skipText: {
     fontSize: 13,
-    fontFamily: 'SpaceGrotesk-Regular',
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
 });

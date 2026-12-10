@@ -5,7 +5,7 @@ import { Planet, Tree } from '../../appDesign/texts.js';
 import DonationHeader from '../../components/Donationheader.jsx';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
-export default function bKash() {
+export default function BKash() {
     const [copied, setCopied] = useState(false);
     const bkashNumber = '01864103655';
     const { colors, activeTheme } = useAppTheme();
@@ -30,7 +30,7 @@ export default function bKash() {
                     style={{ textAlign: 'center', color: colors.textSecondary }}
                 />
 
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: activeTheme === 'dark' ? '#E2136E' : colors.border, shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05 }]}>
+                <View style={[styles.card, { backgroundColor: colors.card, borderColor: activeTheme === 'dark' ? '#E2136E' : colors.border }]}>
                     <Image
                         source={{ uri: 'https://diunotesbuddy.live/webAssets/bkash.jpg' }}
                         style={[styles.image, { borderColor: colors.border, borderWidth: 1 }]}
@@ -66,20 +66,16 @@ const styles = StyleSheet.create({
     },
     card: {
         marginTop: 32,
-        borderRadius: 16,
+        borderRadius: 6,
         padding: 20,
         alignItems: 'center',
         width: '100%',
         borderWidth: 1,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     image: {
         width: '100%',
         aspectRatio: 1,
-        borderRadius: 12,
+        borderRadius: 6,
         marginBottom: 16,
     },
     label: {
@@ -98,7 +94,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#E2136E',
         paddingVertical: 12,
         paddingHorizontal: 32,
-        borderRadius: 20,
+        borderRadius: 6,
         marginBottom: 16,
     },
     buttonText: {

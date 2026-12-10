@@ -11,7 +11,7 @@ export const fonts = {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function NameCard({ name, username, webURL, cardURL, email, photoURL, contribution, button1, button3, ID, secretId, onSecretTrigger }) {
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const scaleAnim = useRef(new Animated.Value(1)).current;
     const expandAnim = useRef(new Animated.Value(0)).current;
     const [expanded, setExpanded] = useState(false);
@@ -55,24 +55,25 @@ export function NameCard({ name, username, webURL, cardURL, email, photoURL, con
                     styles.nameCard, 
                     { 
                         backgroundColor: colors.card,
+                        borderColor: colors.border,
+                        borderWidth: 1,
                         transform: [{ scale: scaleAnim }],
-                        shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
                     }
                 ]} 
                 onPress={toggleExpand}
                 onPressIn={handlePressIn}
                 onPressOut={handlePressOut}
             >
-                <Image source={{ uri: photoURL }} style={[styles.avatar, { backgroundColor: colors.background }]} />
+                <Image source={{ uri: photoURL }} style={[styles.avatar, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]} />
                 <View style={styles.content}>
                     <View style={styles.nameRow}>
                         <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>{name}</Text>
-                        <View style={[styles.handleBox, { backgroundColor: colors.background }]}>
-                            <Text style={[styles.uName, { color: colors.accent }]} numberOfLines={1}>{username}</Text>
+                        <View style={[styles.handleBox, { backgroundColor: colors.background, borderColor: colors.pillBorder, borderWidth: 1 }]}>
+                            <Text style={[styles.uName, { color: colors.activeIcon }]} numberOfLines={1}>{username}</Text>
                         </View>
                     </View>
                     <Text style={[styles.contribution, { color: colors.textSecondary }]}>{contribution}</Text>
-                    <Text style={[styles.contributionLight, { color: colors.textSecondary }]}>ID: {ID}</Text>
+                    <Text style={[styles.contributionLight, { color: colors.textMuted }]}>ID: {ID}</Text>
                 </View>
             </AnimatedPressable>
 
@@ -81,7 +82,9 @@ export function NameCard({ name, username, webURL, cardURL, email, photoURL, con
                     styles.drawerContainer, 
                     { 
                         backgroundColor: colors.card,
-                        shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+                        borderColor: colors.border,
+                        borderWidth: expanded ? 1 : 0,
+                        borderTopWidth: 0,
                         zIndex: -1,
                         opacity: expandAnim,
                         maxHeight: expandAnim.interpolate({
@@ -111,15 +114,15 @@ export function NameCard({ name, username, webURL, cardURL, email, photoURL, con
                 pointerEvents={expanded ? 'auto' : 'none'}
             >
                 <Pressable style={({ pressed }) => [styles.drawerButton, pressed && { opacity: 0.5 }]} onPress={() => Linking.openURL(cardURL)}>
-                    <Text style={[styles.buttonText, { color: colors.accent }]}>GitHub</Text>
+                    <Text style={[styles.buttonText, { color: colors.activeIcon }]}>GitHub</Text>
                 </Pressable>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <Pressable style={({ pressed }) => [styles.drawerButton, pressed && { opacity: 0.5 }]} onPress={() => Linking.openURL(webURL)}>
-                    <Text style={[styles.buttonText, { color: '#FFA000' }]}>{button1}</Text>
+                    <Text style={[styles.buttonText, { color: colors.textPrimary }]}>{button1}</Text>
                 </Pressable>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <Pressable style={({ pressed }) => [styles.drawerButton, pressed && { opacity: 0.5 }]} onPress={() => Linking.openURL(email)}>
-                    <Text style={[styles.buttonText, { color: '#00E676' }]}>{button3}</Text>
+                    <Text style={[styles.buttonText, { color: colors.activeIcon }]}>{button3}</Text>
                 </Pressable>
             </Animated.View>
         </View>
@@ -127,7 +130,7 @@ export function NameCard({ name, username, webURL, cardURL, email, photoURL, con
 }
 
 export function TitleCard({ title, description, icon: Icon, onPress }) {
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.98, useNativeDriver: true }).start();
@@ -135,9 +138,9 @@ export function TitleCard({ title, description, icon: Icon, onPress }) {
 
     return (
         <AnimatedPressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut} style={[styles.titleCardWrapper, { transform: [{ scale: scaleAnim }] }]} >
-            <View style={[styles.titleCard, { backgroundColor: colors.card, shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05 }]}>
-                <View style={[styles.iconContainer, { backgroundColor: colors.background }]}>
-                    <Icon size={24} color={colors.accent} strokeWidth={2} />
+            <View style={[styles.titleCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+                <View style={[styles.iconContainer, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <Icon size={22} color={colors.activeIcon} strokeWidth={2} />
                 </View>
                 <View style={styles.content}>
                     <Text style={[styles.nameTwo, { color: colors.textPrimary }]}>{title}</Text>
@@ -149,7 +152,7 @@ export function TitleCard({ title, description, icon: Icon, onPress }) {
 }
 
 export function TitleCardScroll({ title, description, icon: Icon }) {
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.98, useNativeDriver: true }).start();
@@ -157,9 +160,9 @@ export function TitleCardScroll({ title, description, icon: Icon }) {
 
     return (
         <AnimatedPressable onPressIn={handlePressIn} onPressOut={handlePressOut} style={[styles.titleCardScrollWrapper, { transform: [{ scale: scaleAnim }] }]}>
-            <View style={[styles.titleCardScroll, { backgroundColor: colors.card, shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05 }]}>
-                <View style={[styles.iconContainer, { backgroundColor: colors.background }]}>
-                    <Icon size={24} color={colors.accent} strokeWidth={2} />
+            <View style={[styles.titleCardScroll, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+                <View style={[styles.iconContainer, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <Icon size={22} color={colors.activeIcon} strokeWidth={2} />
                 </View>
                 <View style={styles.content}>
                     <Text style={[styles.nameTwo, { color: colors.textPrimary }]}>{title}</Text>
@@ -171,7 +174,7 @@ export function TitleCardScroll({ title, description, icon: Icon }) {
 }
 
 export function TitleCardLinked({ title, link, onPress, icon: Icon }) {
-    const { colors, activeTheme } = useAppTheme();
+    const { colors } = useAppTheme();
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.98, useNativeDriver: true }).start();
@@ -184,9 +187,9 @@ export function TitleCardLinked({ title, link, onPress, icon: Icon }) {
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
         >
-            <View style={[styles.titleCardLinked, { backgroundColor: colors.card, shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05 }]}>
-                <View style={[styles.iconContainer, { backgroundColor: activeTheme === 'dark' ? '#1A3320' : '#E8F5E9' }]}>
-                    <Icon size={20} color={activeTheme === 'dark' ? '#4CAF50' : '#2E7D32'} strokeWidth={2} />
+            <View style={[styles.titleCardLinked, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+                <View style={[styles.iconContainer, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <Icon size={20} color={colors.activeIcon} strokeWidth={2} />
                 </View>
                 <View style={styles.content}>
                     <Text style={[styles.nameThree, { color: colors.textPrimary }]}>{title}</Text>
@@ -204,12 +207,8 @@ const styles = StyleSheet.create({
     nameCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 20,
+        borderRadius: 6,
         padding: 12,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     titleCardWrapper: {
         marginHorizontal: 16,
@@ -218,13 +217,9 @@ const styles = StyleSheet.create({
     titleCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 16,
+        borderRadius: 6,
         padding: 12,
         gap: 12,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     titleCardScrollWrapper: {
         marginHorizontal: 8,
@@ -234,13 +229,9 @@ const styles = StyleSheet.create({
     titleCardScroll: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 16,
+        borderRadius: 6,
         padding: 14,
         gap: 14,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     titleCardLinkedWrapper: {
         marginHorizontal: 16,
@@ -249,13 +240,9 @@ const styles = StyleSheet.create({
     titleCardLinked: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 16,
+        borderRadius: 6,
         padding: 12,
         gap: 12,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowRadius: 10,
-        elevation: 2,
     },
     content: {
         flexDirection: 'column',
@@ -263,21 +250,21 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     avatar: {
-        width: 56,
-        height: 56,
-        borderRadius: 28,
+        width: 52,
+        height: 52,
+        borderRadius: 6,
         marginRight: 12,
     },
     iconContainer: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: 38,
+        height: 38,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
     },
     name: {
         fontFamily: fonts.bold,
-        fontSize: 17,
+        fontSize: 16,
         flex: 1,
         marginRight: 8,
     },
@@ -288,9 +275,9 @@ const styles = StyleSheet.create({
         marginBottom: 4,
     },
     handleBox: {
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 8,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
     },
     nameTwo: {
         fontFamily: fonts.bold,
@@ -325,12 +312,8 @@ const styles = StyleSheet.create({
         justifyContent: 'space-evenly',
         alignItems: 'center',
         marginHorizontal: 16,
-        borderBottomLeftRadius: 16,
-        borderBottomRightRadius: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowRadius: 6,
-        elevation: 1,
+        borderBottomLeftRadius: 6,
+        borderBottomRightRadius: 6,
         overflow: 'hidden',
     },
     drawerButton: {

@@ -8,7 +8,6 @@ import { useAppTheme } from '../../logic/ThemeProvider'
 import useInterstitialAd from '../../hooks/useInterstitialAd'
 import * as StoreReview from 'expo-store-review'
 import { useRouter } from 'expo-router'
-import { LinearGradient } from 'expo-linear-gradient'
 
 const Support = () => {
   const router = useRouter();
@@ -34,14 +33,7 @@ const Support = () => {
 
           <Planet title="Donate & Support" style={{ textAlign: 'center' }} />
           
-          <View style={[styles.glowingWrapper, { shadowColor: colors.accent }]}>
-              <LinearGradient
-                  colors={[colors.accent, colors.accent + '30']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.gradientBorder}
-              >
-                  <View style={[styles.innerGlowCard, { backgroundColor: activeTheme === 'dark' ? '#0F1A24' : '#FFFFFF' }]}>
+          <View style={[styles.innerGlowCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, marginHorizontal: 16, marginTop: 5, marginBottom: 30 }]}>
                       <View style={styles.actionGridInner}>
                           <AppButton
                               onPress={() => router.push('/donation')}
@@ -100,8 +92,6 @@ const Support = () => {
                               onPress={() => router.push('/Donors')}
                           />
                       </View>
-                  </View>
-              </LinearGradient>
           </View>
 
         </ScrollView>
@@ -130,22 +120,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     justifyContent: 'flex-start',
   },
-  glowingWrapper: {
-    marginHorizontal: 16,
-    marginTop: 5,
-    marginBottom: 30,
-    borderRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  gradientBorder: {
-    padding: 2,
-    borderRadius: 20,
-  },
   innerGlowCard: {
-    borderRadius: 18,
+    borderRadius: 6,
     padding: 16,
   },
   actionGridInner: {

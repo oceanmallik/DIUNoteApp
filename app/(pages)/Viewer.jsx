@@ -297,30 +297,30 @@ const PdfViewer = () => {
             
             <Animated.View style={[
                 styles.customHeader, 
-                { backgroundColor: colors.background, borderBottomColor: colors.border, marginTop: headerMarginTop, paddingTop: Math.max(insets.top + 8, 16) }
+                { backgroundColor: colors.surfaceElevated, borderBottomColor: colors.border, marginTop: headerMarginTop, paddingTop: Math.max(insets.top + 8, 16) }
             ]}>
                 <Pressable onPress={() => router.back()} style={styles.backButton}>
-                    <IconArrowLeft color={colors.textPrimary} size={28} />
+                    <IconArrowLeft color={colors.textPrimary} size={22} />
                 </Pressable>
                 <Text style={[styles.headerTitle, { color: colors.textPrimary, flex: 1, paddingRight: 8 }]} numberOfLines={1} ellipsizeMode="tail">
                     {typeof title === 'string' ? title : "Reading Note"}
                 </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     {submissionId && (
                         <Pressable
                             onPress={handleTogglePin}
                             style={{
-                                padding: 8,
-                                borderRadius: 20,
-                                backgroundColor: isPinned ? colors.accent + '20' : colors.card,
+                                padding: 7,
+                                borderRadius: 6,
+                                backgroundColor: colors.card,
                                 borderWidth: 1,
-                                borderColor: isPinned ? colors.accent : colors.border,
+                                borderColor: colors.border,
                             }}
                         >
                             <Ionicons
                                 name={isPinned ? 'pin' : 'pin-outline'}
-                                size={18}
-                                color={isPinned ? colors.accent : colors.textSecondary}
+                                size={16}
+                                color={isPinned ? colors.activeIcon : colors.textSecondary}
                             />
                         </Pressable>
                     )}
@@ -331,24 +331,25 @@ const PdfViewer = () => {
                                 flexDirection: 'row',
                                 alignItems: 'center',
                                 gap: 4,
-                                paddingHorizontal: 10,
-                                paddingVertical: 7,
-                                borderRadius: 18,
-                                backgroundColor: isUpvoted ? colors.accent + '20' : colors.card,
+                                paddingHorizontal: 8,
+                                paddingVertical: 6,
+                                borderRadius: 6,
+                                backgroundColor: colors.card,
                                 borderWidth: 1,
-                                borderColor: isUpvoted ? colors.accent : colors.border,
+                                borderColor: colors.border,
                             }}
                         >
                             <IconArrowBigUp
-                                color={isUpvoted ? colors.accent : colors.textSecondary}
-                                size={16}
-                                fill={isUpvoted ? colors.accent : 'transparent'}
+                                color={isUpvoted ? colors.activeIcon : colors.textSecondary}
+                                size={15}
+                                fill={isUpvoted ? colors.activeIcon : 'transparent'}
                             />
                             <Text
                                 style={{
                                     fontSize: 12,
                                     fontFamily: 'SpaceGrotesk-Bold',
-                                    color: isUpvoted ? colors.accent : colors.textSecondary,
+                                    fontWeight: '600',
+                                    color: isUpvoted ? colors.activeIcon : colors.textSecondary,
                                 }}
                             >
                                 {submission.upvotes_count ?? 0}
@@ -360,31 +361,31 @@ const PdfViewer = () => {
                             onPress={handleDelete}
                             disabled={isDeleting}
                             style={{
-                                padding: 8,
-                                borderRadius: 20,
+                                padding: 7,
+                                borderRadius: 6,
                                 backgroundColor: colors.card,
                                 borderWidth: 1,
-                                borderColor: colors.destructive,
+                                borderColor: colors.border,
                             }}
                         >
                             {isDeleting ? (
                                 <ActivityIndicator size="small" color={colors.destructive} />
                             ) : (
-                                <IconTrash color={colors.destructive} size={18} />
+                                <IconTrash color={colors.destructive} size={16} />
                             )}
                         </Pressable>
                     )}
                     <Pressable 
                         onPress={() => router.push('/browser')}
-                        style={{ padding: 8, borderRadius: 20, backgroundColor: colors.card, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 }}
+                        style={{ padding: 7, borderRadius: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}
                     >
-                        <IconBrandGoogle color={colors.accent} size={22} />
+                        <IconBrandGoogle color={colors.activeIcon} size={18} />
                     </Pressable>
                 </View>
             </Animated.View>
             
             <View
-                style={[styles.pdfContainer, { backgroundColor: colors.card }]}
+                style={[styles.pdfContainer, { backgroundColor: colors.background }]}
                 collapsable={false}
                 renderToHardwareTextureAndroid={true}
                 onTouchStart={handleTouchStart}
@@ -461,17 +462,17 @@ const PdfViewer = () => {
                     </Animated.View>
                 )}
                 {showResumePopup && (
-                    <View style={styles.resumePopup}>
-                        <Text style={styles.resumeText}>Jump to {resumePage}</Text>
+                    <View style={[styles.resumePopup, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
+                        <Text style={[styles.resumeText, { color: colors.textPrimary }]}>Jump to {resumePage}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Pressable style={[styles.resumeActionBtn, { backgroundColor: colors.accent }]} onPress={() => {
                                 pdfRef.current?.setPage(resumePage);
                                 setShowResumePopup(false);
                             }}>
-                                <Text style={styles.resumeActionText}>Jump</Text>
+                                <Text style={[styles.resumeActionText, { color: colors.accentText }]}>Jump</Text>
                             </Pressable>
                             <Pressable onPress={() => setShowResumePopup(false)} style={styles.resumeCloseBtn}>
-                                <IconX color="#FFFFFF" size={20} />
+                                <IconX color={colors.textSecondary} size={18} />
                             </Pressable>
                         </View>
                     </View>
@@ -492,16 +493,17 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingBottom: 10,
         paddingHorizontal: 16,
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: 1,
     },
     backButton: {
         marginRight: 16,
         padding: 4,
     },
     headerTitle: {
-        fontSize: 18,
+        fontSize: 17,
         flex: 1,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     errorContainer: {
         flex: 1,
@@ -509,19 +511,20 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     errorText: {
-        color: '#FF5252',
-        fontSize: 16,
+        color: '#ef4444',
+        fontSize: 15,
         fontFamily: 'SpaceGrotesk-Regular',
     },
     retryButton: {
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        borderRadius: 8,
+        paddingHorizontal: 20,
+        paddingVertical: 11,
+        borderRadius: 6,
     },
     retryButtonText: {
-        color: '#FFFFFF',
+        color: '#121212',
         fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 16,
+        fontWeight: '600',
+        fontSize: 14,
     },
     pdfContainer: {
         flex: 1,
@@ -535,52 +538,45 @@ const styles = StyleSheet.create({
     },
     pageIndicatorContainer: {
         position: 'absolute',
-        right: 32,
+        right: 24,
         top: '50%',
         marginTop: -20,
-        backgroundColor: 'rgba(0,0,0,0.65)',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 16,
+        backgroundColor: 'rgba(18,18,18,0.85)',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 6,
     },
     pageIndicatorText: {
-        color: '#FFFFFF',
+        color: '#ededed',
         fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 14,
+        fontSize: 13,
     },
     resumePopup: {
         position: 'absolute',
-        bottom: 40,
+        bottom: 36,
         alignSelf: 'center',
-        backgroundColor: 'rgba(0,0,0,0.85)',
-        paddingHorizontal: 20,
-        paddingVertical: 14,
-        borderRadius: 30,
-        width: '85%',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 6,
+        width: '88%',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.3,
-        shadowRadius: 20,
-        elevation: 10,
     },
     resumeText: {
-        color: '#FFFFFF',
         fontFamily: 'SpaceGrotesk-Regular',
         fontSize: 14,
         flex: 1,
     },
     resumeActionBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderRadius: 6,
         marginLeft: 12,
     },
     resumeActionText: {
-        color: '#000000',
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
         fontSize: 13,
     },
     resumeCloseBtn: {
@@ -593,11 +589,7 @@ const styles = StyleSheet.create({
         left: 20,
         right: 20,
         padding: 20,
-        borderRadius: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowRadius: 12,
-        elevation: 5,
+        borderRadius: 6,
     },
     toastTitle: {
         fontSize: 14,

@@ -6,7 +6,6 @@ import { Planet, Tree, Leaf } from '../../appDesign/texts.js';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { supabase } from '../../lib/supabase';
 import { IconHeart, IconCoin } from '@tabler/icons-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const Donors = () => {
     const tabBarHeight = 100;
@@ -45,17 +44,17 @@ const Donors = () => {
                         style={[
                             styles.card,
                             { 
-                                backgroundColor: activeTheme === 'dark' ? '#000000' : colors.card,
-                                shadowColor: '#000',
-                                borderWidth: 0
+                                backgroundColor: colors.card,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             }
                         ]}
                     >
                         <View style={styles.cardHeader}>
                             <Planet title={item.donor_name || 'Anonymous'} style={{ fontSize: 16 }} />
-                            <View style={[styles.amountBadge, { backgroundColor: '#FFA000', shadowColor: '#FFA000', shadowOpacity: 0.4, shadowRadius: 6, elevation: 3 }]}>
-                                <IconCoin size={14} color="#FFF" />
-                                <Text style={[styles.amountText, { color: '#FFF' }]}>{item.amount}</Text>
+                            <View style={[styles.amountBadge, { backgroundColor: colors.background, borderColor: colors.pillBorder, borderWidth: 1 }]}>
+                                <IconCoin size={13} color={colors.activeIcon} />
+                                <Text style={[styles.amountText, { color: colors.textPrimary }]}>{item.amount}</Text>
                             </View>
                         </View>
                         {item.message ? (
@@ -124,7 +123,7 @@ const styles = StyleSheet.create({
     avatarCircle: {
         width: 32,
         height: 32,
-        borderRadius: 16,
+        borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: 8,
@@ -139,14 +138,7 @@ const styles = StyleSheet.create({
     },
     card: {
         padding: 14,
-        borderTopLeftRadius: 18,
-        borderTopRightRadius: 18,
-        borderBottomRightRadius: 18,
-        borderBottomLeftRadius: 4,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 1,
+        borderRadius: 6,
     },
     cardHeader: {
         flexDirection: 'row',
@@ -158,9 +150,9 @@ const styles = StyleSheet.create({
     amountBadge: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 12,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
         gap: 4,
     },
     amountText: {

@@ -10,6 +10,7 @@ import {
     RefreshControl,
     Alert,
     ActivityIndicator,
+    Platform,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -42,6 +43,8 @@ import {
     togglePinNote,
     toggleSubmissionUpvote,
 } from '../../services/notesService';
+
+const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 const FILTER_PILLS = [
     { label: 'All', value: 'all' },
@@ -140,17 +143,16 @@ const SearchFileItem = ({
             style={({ pressed }) => [
                 styles.resultCard,
                 {
-                    backgroundColor: colors.card,
-                    borderColor: isPinned ? colors.accent : colors.border,
+                    backgroundColor: pressed ? colors.cardPressed : colors.card,
+                    borderColor: colors.border,
                 },
-                pressed && { opacity: 0.7 },
             ]}
             onPress={handleOpen}
         >
             {isCode ? (
-                <IconFileCode color={colors.accent} size={24} style={{ marginRight: 10 }} />
+                <IconFileCode color={colors.activeIcon} size={22} style={{ marginRight: 10 }} />
             ) : (
-                <IconFileText color={colors.accent} size={24} style={{ marginRight: 10 }} />
+                <IconFileText color={colors.activeIcon} size={22} style={{ marginRight: 10 }} />
             )}
             <View style={styles.resultContent}>
                 <View style={styles.titleRow}>
@@ -181,47 +183,43 @@ const SearchFileItem = ({
             <View style={styles.fileRight}>
                 <Pressable
                     onPress={() => onTogglePin(item)}
-                    style={[
+                    style={({ pressed }) => [
                         styles.downloadButton,
                         {
-                            backgroundColor: isPinned
-                                ? colors.accent + '20'
-                                : activeTheme === 'dark'
-                                ? 'rgba(255, 255, 255, 0.05)'
-                                : 'rgba(0, 0, 0, 0.04)',
+                            backgroundColor: pressed ? colors.cardPressed : colors.background,
+                            borderColor: colors.border,
+                            borderWidth: 1,
                         },
                     ]}
                 >
                     <Ionicons
                         name={isPinned ? 'pin' : 'pin-outline'}
-                        size={16}
-                        color={isPinned ? colors.accent : colors.textSecondary}
+                        size={15}
+                        color={isPinned ? colors.activeIcon : colors.textSecondary}
                     />
                 </Pressable>
 
                 {!isOwnNote && (
                     <Pressable
                         onPress={() => onToggleUpvote(item)}
-                        style={[
+                        style={({ pressed }) => [
                             styles.upvotePill,
                             {
-                                backgroundColor: isUpvoted
-                                    ? colors.accent + '20'
-                                    : activeTheme === 'dark'
-                                    ? 'rgba(255, 255, 255, 0.05)'
-                                    : 'rgba(0, 0, 0, 0.04)',
+                                backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             },
                         ]}
                     >
                         <IconArrowBigUp
-                            color={isUpvoted ? colors.accent : colors.textSecondary}
+                            color={isUpvoted ? colors.activeIcon : colors.textSecondary}
                             size={14}
-                            fill={isUpvoted ? colors.accent : 'transparent'}
+                            fill={isUpvoted ? colors.activeIcon : 'transparent'}
                         />
                         <Text
                             style={[
                                 styles.upvoteText,
-                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                { color: isUpvoted ? colors.activeIcon : colors.textSecondary },
                             ]}
                         >
                             {item.upvotesCount ?? 0}
@@ -233,52 +231,42 @@ const SearchFileItem = ({
                     <Pressable
                         onPress={() => onDelete(item)}
                         disabled={isDeleting}
-                        style={[
+                        style={({ pressed }) => [
                             styles.downloadButton,
                             {
-                                backgroundColor:
-                                    activeTheme === 'dark'
-                                        ? 'rgba(255, 94, 126, 0.12)'
-                                        : 'rgba(229, 75, 75, 0.08)',
+                                backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                borderColor: colors.border,
+                                borderWidth: 1,
                             },
                         ]}
                     >
                         {isDeleting ? (
                             <ActivityIndicator size="small" color={colors.destructive} />
                         ) : (
-                            <IconTrash color={colors.destructive} size={16} />
+                            <IconTrash color={colors.destructive} size={15} />
                         )}
                     </Pressable>
                 )}
 
                 {isCode ? (
-                    <View
-                        style={[
-                            styles.codeBadge,
-                            {
-                                backgroundColor:
-                                    activeTheme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
-                            },
-                        ]}
-                    >
-                        <Text style={[styles.codeBadgeText, { color: colors.accent }]}>{typeLabel}</Text>
+                    <View style={[styles.codeBadge, { borderColor: colors.pillBorder }]}>
+                        <Text style={[styles.codeBadgeText, { color: colors.textSecondary }]}>{typeLabel}</Text>
                     </View>
                 ) : (
                     <>
                         {!isDownloaded && !isDownloading && (
                             <Pressable
                                 onPress={handleDownload}
-                                style={[
+                                style={({ pressed }) => [
                                     styles.downloadButton,
                                     {
-                                        backgroundColor:
-                                            activeTheme === 'dark'
-                                                ? 'rgba(255, 255, 255, 0.05)'
-                                                : 'rgba(0, 0, 0, 0.04)',
+                                        backgroundColor: pressed ? colors.cardPressed : colors.background,
+                                        borderColor: colors.border,
+                                        borderWidth: 1,
                                     },
                                 ]}
                             >
-                                <IconDownload color={colors.textSecondary} size={18} />
+                                <IconDownload color={colors.textPrimary} size={16} />
                             </Pressable>
                         )}
                         {isDownloaded && !isDownloading && (
@@ -286,14 +274,13 @@ const SearchFileItem = ({
                                 style={[
                                     styles.downloadButton,
                                     {
-                                        backgroundColor:
-                                            activeTheme === 'dark'
-                                                ? 'rgba(52, 199, 89, 0.15)'
-                                                : 'rgba(52, 199, 89, 0.1)',
+                                        backgroundColor: colors.background,
+                                        borderColor: colors.border,
+                                        borderWidth: 1,
                                     },
                                 ]}
                             >
-                                <IconCheck color="#34C759" size={18} />
+                                <IconCheck color={colors.activeIcon} size={16} />
                             </View>
                         )}
                     </>
@@ -519,11 +506,11 @@ export default function Search() {
 
             <View style={[styles.content, { paddingTop: headerHeight + 16 }]}>
                 <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <IconSearch color={colors.textSecondary} size={20} />
+                    <IconSearch color={colors.textMuted} size={18} />
                     <TextInput
                         style={[styles.searchInput, { color: colors.textPrimary }]}
                         placeholder="Search title, course code, subject, topic..."
-                        placeholderTextColor={colors.textSecondary}
+                        placeholderTextColor={colors.textMuted}
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         autoFocus={true}
@@ -545,23 +532,17 @@ export default function Search() {
                                     style={[
                                         styles.pillButton,
                                         {
-                                            backgroundColor:
-                                                activeTheme === 'dark'
-                                                    ? 'rgba(255,255,255,0.05)'
-                                                    : 'rgba(0,0,0,0.05)',
+                                            backgroundColor: isActive ? colors.accent : colors.card,
+                                            borderColor: isActive ? colors.accent : colors.border,
+                                            borderWidth: 1,
                                         },
-                                        isActive && { backgroundColor: colors.accent },
                                     ]}
                                 >
                                     <Text
                                         style={[
                                             styles.pillText,
                                             {
-                                                color: isActive
-                                                    ? activeTheme === 'dark'
-                                                        ? '#02090C'
-                                                        : '#FFFFFF'
-                                                    : colors.textSecondary,
+                                                color: isActive ? colors.accentText : colors.textPrimary,
                                             },
                                         ]}
                                     >
@@ -619,17 +600,17 @@ const styles = StyleSheet.create({
     searchBox: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderRadius: 16,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        borderRadius: 6,
         borderWidth: 1,
         marginBottom: 12,
-        gap: 12,
+        gap: 10,
     },
     searchInput: {
         flex: 1,
-        fontSize: 16,
-        fontFamily: 'SpaceGrotesk-Bold',
+        fontSize: 15,
+        fontFamily: 'SpaceGrotesk-Regular',
         padding: 0,
     },
     pillsWrapper: {
@@ -640,15 +621,16 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
     },
     pillButton: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 18,
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderRadius: 6,
         justifyContent: 'center',
         alignItems: 'center',
     },
     pillText: {
         fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 13,
+        fontWeight: '600',
+        fontSize: 12,
     },
     listContent: {
         paddingBottom: 40,
@@ -657,9 +639,9 @@ const styles = StyleSheet.create({
     resultCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 10,
-        paddingVertical: 10,
-        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        borderRadius: 6,
         borderWidth: 1,
     },
     resultContent: {
@@ -727,27 +709,30 @@ const styles = StyleSheet.create({
         gap: 3,
         paddingHorizontal: 8,
         paddingVertical: 6,
-        borderRadius: 10,
+        borderRadius: 6,
     },
     upvoteText: {
         fontSize: 12,
         fontFamily: 'SpaceGrotesk-Bold',
+        fontWeight: '600',
     },
     downloadButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
+        width: 32,
+        height: 32,
+        borderRadius: 6,
         justifyContent: 'center',
         alignItems: 'center',
     },
     codeBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 5,
-        borderRadius: 8,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        borderWidth: 1,
     },
     codeBadgeText: {
         fontSize: 11,
-        fontFamily: 'SpaceGrotesk-Bold',
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
     },
     progressContainer: {
         flexDirection: 'row',

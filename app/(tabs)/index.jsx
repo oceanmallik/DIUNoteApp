@@ -41,6 +41,8 @@ import {
   togglePinNote,
 } from '../../services/notesService';
 
+const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const App = () => {
@@ -187,18 +189,13 @@ const App = () => {
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
   const initial = effectiveEmail?.charAt(0)?.toUpperCase() ?? '?';
 
-  const provider = user?.app_metadata?.provider || 'Email';
-  const prov = provider.toLowerCase();
-  const isGoogle = prov === 'google' || effectiveEmail?.endsWith('@diu.edu.bd');
-  const isGithub = prov === 'github';
-
   const renderAvatarInner = () => {
     if (avatarUrl) {
       return <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />;
     }
     return (
-      <View style={[styles.avatarCircle, { backgroundColor: activeTheme === 'dark' ? '#1A3340' : '#F0F8FF' }]}>
-        <Text style={[styles.avatarText, { color: colors.accent }]}>{initial}</Text>
+      <View style={[styles.avatarCircle, { backgroundColor: colors.background }]}>
+        <Text style={[styles.avatarText, { color: colors.activeIcon }]}>{initial}</Text>
       </View>
     );
   };
@@ -206,36 +203,14 @@ const App = () => {
   const renderAvatar = () => {
     if (!user) {
       return (
-        <View style={[styles.avatarCircle, { backgroundColor: activeTheme === 'dark' ? '#1A3340' : '#F0F8FF' }]}>
-          <IconUser size={20} color={colors.accent} />
+        <View style={[styles.avatarCircle, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+          <IconUser size={18} color={colors.textPrimary} />
         </View>
       );
     }
-    if (isGoogle) {
-      return (
-        <View
-          style={{
-            width: 41,
-            height: 41,
-            borderRadius: 20.5,
-            overflow: 'hidden',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <View style={{ position: 'absolute', top: 0, left: 0, width: 21, height: 21, backgroundColor: '#EA4335' }} />
-          <View style={{ position: 'absolute', top: 0, right: 0, width: 21, height: 21, backgroundColor: '#4285F4' }} />
-          <View style={{ position: 'absolute', bottom: 0, left: 0, width: 21, height: 21, backgroundColor: '#FBBC05' }} />
-          <View style={{ position: 'absolute', bottom: 0, right: 0, width: 21, height: 21, backgroundColor: '#34A853' }} />
-          {renderAvatarInner()}
-        </View>
-      );
-    }
-
-    const githubRing = isGithub ? { borderWidth: 2, borderColor: activeTheme === 'dark' ? '#FFFFFF' : '#24292E' } : {};
 
     return (
-      <View style={[githubRing, { borderRadius: 18, padding: isGithub ? 2 : 0 }]}>
+      <View style={{ borderRadius: 6, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
         {renderAvatarInner()}
       </View>
     );
@@ -250,19 +225,19 @@ const App = () => {
             style={[
               styles.topBar,
               {
-                backgroundColor: colors.card,
-                shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.border,
                 marginTop: insets.top + 10,
               },
             ]}
           >
-            <View style={[styles.logoWrapper, { backgroundColor: colors.background }]}>
+            <View style={[styles.logoWrapper, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
               <Image source={appLogo} style={styles.logo} />
             </View>
 
             <View style={styles.titleWrap}>
               <Text style={[styles.titleText, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
-                DIU <Text style={[styles.titleAccent, { color: colors.accent }]}>Notes</Text>
+                DIU <Text style={{ color: colors.activeIcon }}>Notes</Text>
               </Text>
               <Tree
                 title="Your Ultimate Study Buddy"
@@ -283,13 +258,21 @@ const App = () => {
               onPress={handleToggleTheme}
               onPressIn={() => Animated.spring(themeScale, { toValue: 0.8, useNativeDriver: true }).start()}
               onPressOut={() => Animated.spring(themeScale, { toValue: 1, useNativeDriver: true }).start()}
-              style={[styles.themeButton, { transform: [{ scale: themeScale }] }]}
+              style={[
+                styles.themeButton,
+                {
+                  transform: [{ scale: themeScale }],
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                },
+              ]}
             >
               <Animated.View style={{ transform: [{ rotate: spin }] }}>
                 {activeTheme === 'dark' ? (
-                  <IconSun size={22} color={colors.accent} strokeWidth={2} />
+                  <IconSun size={18} color={colors.textPrimary} strokeWidth={2} />
                 ) : (
-                  <IconMoon size={22} color={colors.accent} strokeWidth={2} />
+                  <IconMoon size={18} color={colors.textPrimary} strokeWidth={2} />
                 )}
               </Animated.View>
             </AnimatedPressable>
@@ -328,7 +311,7 @@ const App = () => {
             {/* Pinned Notes Section */}
             <View style={styles.sectionContainer}>
               <View style={styles.sectionHeaderRow}>
-                <IconPin size={18} color={colors.accent} />
+                <IconPin size={16} color={colors.activeIcon} />
                 <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Pinned Notes</Text>
               </View>
 
@@ -344,19 +327,12 @@ const App = () => {
                       { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.signInButtonText,
-                        { color: activeTheme === 'dark' ? '#02090C' : '#FFFFFF' },
-                      ]}
-                    >
-                      Sign in
-                    </Text>
+                    <Text style={[styles.signInButtonText, { color: colors.accentText }]}>Sign in</Text>
                   </Pressable>
                 </View>
               ) : loadingPinned && !refreshing ? (
                 <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <ActivityIndicator size="small" color={colors.accent} />
+                  <ActivityIndicator size="small" color={colors.activeIcon} />
                 </View>
               ) : pinnedNotes.length === 0 ? (
                 <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -378,23 +354,21 @@ const App = () => {
                         style={({ pressed }) => [
                           styles.pinnedCard,
                           {
-                            backgroundColor: colors.card,
+                            backgroundColor: pressed ? colors.cardPressed : colors.card,
                             borderColor: colors.border,
-                            shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.05,
-                            opacity: pressed ? 0.8 : 1,
                           },
                         ]}
                       >
                         <View
                           style={[
                             styles.pinnedIconWrap,
-                            { backgroundColor: activeTheme === 'dark' ? '#1A3340' : '#F0F8FF' },
+                            { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 },
                           ]}
                         >
                           {isCode ? (
-                            <IconFileCode size={20} color={colors.accent} />
+                            <IconFileCode size={18} color={colors.activeIcon} />
                           ) : (
-                            <IconFileText size={20} color={colors.accent} />
+                            <IconFileText size={18} color={colors.activeIcon} />
                           )}
                         </View>
 
@@ -409,19 +383,22 @@ const App = () => {
                           )}
                         </View>
 
-                        <View style={[styles.fileTypeBadge, { backgroundColor: colors.accent + '20' }]}>
-                          <Text style={[styles.fileTypeText, { color: colors.accent }]}>{fileBadge}</Text>
+                        <View style={[styles.fileTypeBadge, { borderColor: colors.pillBorder }]}>
+                          <Text style={[styles.fileTypeText, { color: colors.textSecondary }]}>{fileBadge}</Text>
                         </View>
 
                         <Pressable
                           onPress={() => handleUnpin(item)}
                           hitSlop={6}
-                          style={[
+                          style={({ pressed }) => [
                             styles.unpinButton,
-                            { backgroundColor: colors.accent + '20' },
+                            {
+                              backgroundColor: pressed ? colors.cardPressed : colors.background,
+                              borderColor: colors.border,
+                            },
                           ]}
                         >
-                          <Ionicons name="pin" size={16} color={colors.accent} />
+                          <Ionicons name="pin" size={15} color={colors.activeIcon} />
                         </Pressable>
                       </Pressable>
                     );
@@ -440,21 +417,13 @@ const App = () => {
                   style={({ pressed }) => [
                     styles.setTimerButton,
                     {
-                      backgroundColor: colors.accent,
-                      shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.12,
-                      opacity: pressed ? 0.85 : 1,
+                      backgroundColor: pressed ? colors.cardPressed : colors.card,
+                      borderColor: colors.border,
                     },
                   ]}
                 >
-                  <IconClock size={20} color={activeTheme === 'dark' ? '#02090C' : '#FFFFFF'} />
-                  <Text
-                    style={[
-                      styles.setTimerButtonText,
-                      { color: activeTheme === 'dark' ? '#02090C' : '#FFFFFF' },
-                    ]}
-                  >
-                    Set a timer
-                  </Text>
+                  <IconClock size={18} color={colors.activeIcon} />
+                  <Text style={[styles.setTimerButtonText, { color: colors.textPrimary }]}>Set a timer</Text>
                 </Pressable>
               </View>
             )}
@@ -463,9 +432,9 @@ const App = () => {
 
         <Modal visible={updateAvailable} transparent={true} animationType="fade">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
-              <View style={[styles.iconWrapper, { backgroundColor: colors.background }]}>
-                <IconDownload size={32} color={colors.accent} />
+            <View style={[styles.modalContent, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
+              <View style={[styles.iconWrapper, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                <IconDownload size={28} color={colors.activeIcon} />
               </View>
               <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Update Available!</Text>
               <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
@@ -474,14 +443,14 @@ const App = () => {
 
               <View style={styles.modalActions}>
                 <Pressable
-                  style={[styles.modalButton, styles.modalButtonSecondary, { backgroundColor: colors.background }]}
+                  style={[styles.modalButton, styles.modalButtonSecondary, { backgroundColor: colors.card, borderColor: colors.border }]}
                   onPress={() => setUpdateAvailable(false)}
                 >
-                  <Text style={[styles.modalButtonText, { color: colors.textSecondary }]}>Later</Text>
+                  <Text style={[styles.modalButtonText, { color: colors.textPrimary }]}>Later</Text>
                 </Pressable>
 
                 <Pressable style={[styles.modalButton, { backgroundColor: colors.accent }]} onPress={handleUpdate}>
-                  <Text style={[styles.modalButtonText, { color: '#FFF' }]}>Update Now</Text>
+                  <Text style={[styles.modalButtonText, { color: colors.accentText }]}>Update Now</Text>
                 </Pressable>
               </View>
             </View>
@@ -511,55 +480,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 16,
-    elevation: 2,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   logoWrapper: {
-    borderRadius: 16,
-    padding: 4,
+    borderRadius: 6,
+    padding: 3,
   },
   logo: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 4,
   },
   titleWrap: {
     flex: 1,
     marginLeft: 12,
   },
   titleText: {
-    fontSize: 20,
+    fontSize: 19,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
-  titleAccent: {},
   themeButton: {
-    marginRight: 10,
+    marginRight: 8,
     padding: 8,
+    borderRadius: 6,
   },
   avatarButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 5,
   },
   avatarCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: 'SpaceGrotesk-Bold',
   },
   sectionContainer: {
@@ -574,28 +541,25 @@ const styles = StyleSheet.create({
     paddingLeft: 2,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
   pinnedList: {
-    gap: 10,
+    gap: 8,
   },
   pinnedCard: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 10,
-    elevation: 2,
+    borderRadius: 6,
+    borderWidth: 1,
     gap: 10,
   },
   pinnedIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -605,6 +569,7 @@ const styles = StyleSheet.create({
   pinnedTitle: {
     fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
     marginBottom: 2,
   },
   pinnedMeta: {
@@ -612,33 +577,37 @@ const styles = StyleSheet.create({
     fontFamily: 'SpaceGrotesk-Regular',
   },
   fileTypeBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
   },
   fileTypeText: {
     fontSize: 11,
-    fontFamily: 'SpaceGrotesk-Bold',
+    fontFamily: MONO_FONT,
+    fontWeight: '600',
   },
   unpinButton: {
     padding: 7,
-    borderRadius: 10,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   signInButton: {
     marginTop: 12,
     paddingHorizontal: 18,
     paddingVertical: 9,
-    borderRadius: 14,
+    borderRadius: 6,
   },
   signInButtonText: {
     fontSize: 13,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
   emptyCard: {
     paddingVertical: 18,
     paddingHorizontal: 16,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 6,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -655,47 +624,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 10,
-    elevation: 3,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   setTimerButtonText: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modalContent: {
     width: '100%',
-    borderRadius: 24,
+    borderRadius: 6,
     padding: 24,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 10,
   },
   iconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   modalTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -713,17 +676,17 @@ const styles = StyleSheet.create({
   },
   modalButton: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 16,
+    paddingVertical: 12,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalButtonSecondary: {
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.05)',
   },
   modalButtonText: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
 });
