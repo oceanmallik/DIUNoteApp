@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
     IconAlertCircle,
     IconArrowBigUp,
@@ -8,7 +9,6 @@ import {
     IconFileText,
     IconFolder,
     IconFolderOpen,
-    IconPin,
     IconTrash,
     IconUpload,
 } from '@tabler/icons-react-native';
@@ -24,6 +24,7 @@ import { OfflineManager } from '../../logic/OfflineManager';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
     deleteSubmission,
+    fetchUserPinnedIds,
     fetchUserUpvotes,
     formatFileSize,
     getFileTypeLabel,
@@ -32,6 +33,7 @@ import {
     isCodeFileType,
     NoteMaterialItem,
     SubjectMaterialsData,
+    togglePinNote,
     toggleSubmissionUpvote,
     TopicFolder,
 } from '../../services/notesService';
@@ -43,9 +45,12 @@ const FileItem = ({
     activeTheme,
     router,
     isUpvoted,
+    isPinned,
+    isOwnNote,
     canDelete,
     isDeleting,
     onToggleUpvote,
+    onTogglePin,
     onDelete,
 }: {
     file: NoteMaterialItem;
@@ -54,9 +59,12 @@ const FileItem = ({
     activeTheme: any;
     router: any;
     isUpvoted: boolean;
+    isPinned: boolean;
+    isOwnNote: boolean;
     canDelete: boolean;
     isDeleting: boolean;
     onToggleUpvote: (file: NoteMaterialItem) => void;
+    onTogglePin: (file: NoteMaterialItem) => void;
     onDelete: (file: NoteMaterialItem) => void;
 }) => {
     const isCode = isCodeFileType(file.fileType);
@@ -137,8 +145,8 @@ const FileItem = ({
                 styles.fileCard,
                 {
                     backgroundColor: colors.background,
-                    borderColor: file.isPinned ? colors.accent : colors.border,
-                    borderWidth: file.isPinned ? 1 : StyleSheet.hairlineWidth,
+                    borderColor: isPinned ? colors.accent : colors.border,
+                    borderWidth: isPinned ? 1 : StyleSheet.hairlineWidth,
                 },
             ]}
             onPress={handleOpen}
@@ -154,12 +162,6 @@ const FileItem = ({
                         <Tree title={file.filename} style={[styles.filenameText, { color: colors.textPrimary }]} />
                     </View>
                     <View style={styles.metaRow}>
-                        {file.isPinned && (
-                            <View style={[styles.pinnedBadge, { backgroundColor: colors.accent + '20' }]}>
-                                <IconPin color={colors.accent} size={11} />
-                                <Text style={[styles.pinnedText, { color: colors.accent }]}>Pinned</Text>
-                            </View>
-                        )}
                         {metaParts.length > 0 && (
                             <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
                                 {metaParts.join(' • ')}
@@ -186,11 +188,11 @@ const FileItem = ({
             </View>
             <View style={styles.fileRight}>
                 <Pressable
-                    onPress={() => onToggleUpvote(file)}
+                    onPress={() => onTogglePin(file)}
                     style={[
-                        styles.upvotePill,
+                        styles.downloadButton,
                         {
-                            backgroundColor: isUpvoted
+                            backgroundColor: isPinned
                                 ? colors.accent + '20'
                                 : activeTheme === 'dark'
                                 ? 'rgba(255, 255, 255, 0.05)'
@@ -198,20 +200,42 @@ const FileItem = ({
                         },
                     ]}
                 >
-                    <IconArrowBigUp
-                        color={isUpvoted ? colors.accent : colors.textSecondary}
-                        size={15}
-                        fill={isUpvoted ? colors.accent : 'transparent'}
+                    <Ionicons
+                        name={isPinned ? 'pin' : 'pin-outline'}
+                        size={16}
+                        color={isPinned ? colors.accent : colors.textSecondary}
                     />
-                    <Text
+                </Pressable>
+
+                {!isOwnNote && (
+                    <Pressable
+                        onPress={() => onToggleUpvote(file)}
                         style={[
-                            styles.upvoteText,
-                            { color: isUpvoted ? colors.accent : colors.textSecondary },
+                            styles.upvotePill,
+                            {
+                                backgroundColor: isUpvoted
+                                    ? colors.accent + '20'
+                                    : activeTheme === 'dark'
+                                    ? 'rgba(255, 255, 255, 0.05)'
+                                    : 'rgba(0, 0, 0, 0.04)',
+                            },
                         ]}
                     >
-                        {file.upvotesCount}
-                    </Text>
-                </Pressable>
+                        <IconArrowBigUp
+                            color={isUpvoted ? colors.accent : colors.textSecondary}
+                            size={15}
+                            fill={isUpvoted ? colors.accent : 'transparent'}
+                        />
+                        <Text
+                            style={[
+                                styles.upvoteText,
+                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                            ]}
+                        >
+                            {file.upvotesCount}
+                        </Text>
+                    </Pressable>
+                )}
 
                 {canDelete && (
                     <Pressable
@@ -297,10 +321,12 @@ const TopicAccordion = ({
     activeTheme,
     router,
     upvotedIds,
+    pinnedIds,
     currentUserId,
     isAdmin,
     deletingId,
     onToggleUpvote,
+    onTogglePin,
     onDelete,
 }: {
     topicFolder: TopicFolder;
@@ -312,10 +338,12 @@ const TopicAccordion = ({
     activeTheme: any;
     router: any;
     upvotedIds: Set<string>;
+    pinnedIds: Set<string>;
     currentUserId: string | null;
     isAdmin: boolean;
     deletingId: string | null;
     onToggleUpvote: (file: NoteMaterialItem) => void;
+    onTogglePin: (file: NoteMaterialItem) => void;
     onDelete: (file: NoteMaterialItem) => void;
 }) => {
     const topicKey = `${categoryName}-${topicFolder.topic}`;
@@ -438,9 +466,12 @@ const TopicAccordion = ({
                         activeTheme={activeTheme}
                         router={router}
                         isUpvoted={upvotedIds.has(file.id)}
+                        isPinned={pinnedIds.has(file.id)}
+                        isOwnNote={Boolean(currentUserId && file.userId === currentUserId)}
                         canDelete={Boolean(currentUserId && (file.userId === currentUserId || isAdmin))}
                         isDeleting={deletingId === file.id}
                         onToggleUpvote={onToggleUpvote}
+                        onTogglePin={onTogglePin}
                         onDelete={onDelete}
                     />
                 ))}
@@ -459,6 +490,7 @@ const SubjectScreen = () => {
 
     const [subjectData, setSubjectData] = useState<SubjectMaterialsData | null>(null);
     const [upvotedIds, setUpvotedIds] = useState<Set<string>>(new Set());
+    const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -473,12 +505,14 @@ const SubjectScreen = () => {
                 else setIsLoading(true);
                 setError(null);
 
-                const [data, userVotes] = await Promise.all([
+                const [data, userVotes, userPins] = await Promise.all([
                     getSubjectMaterials(subjectId, isRefresh),
                     fetchUserUpvotes(session?.user?.id),
+                    fetchUserPinnedIds(session?.user?.id),
                 ]);
                 setSubjectData(data);
                 setUpvotedIds(userVotes);
+                setPinnedIds(userPins);
             } catch (err: unknown) {
                 if (err instanceof Error) {
                     setError(err.message);
@@ -546,6 +580,7 @@ const SubjectScreen = () => {
             ]);
             return;
         }
+        if (file.userId === session.user.id) return;
 
         const wasUpvoted = upvotedIds.has(file.id);
         const delta = wasUpvoted ? -1 : 1;
@@ -570,6 +605,33 @@ const SubjectScreen = () => {
             });
             updateFileCountLocally(file.id, -delta);
             Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleTogglePin = async (file: NoteMaterialItem) => {
+        if (!session?.user?.id) {
+            Alert.alert('Sign in required', 'Sign in with Google to pin notes for quick access.');
+            return;
+        }
+
+        const wasPinned = pinnedIds.has(file.id);
+        setPinnedIds((prev) => {
+            const next = new Set(prev);
+            if (wasPinned) next.delete(file.id);
+            else next.add(file.id);
+            return next;
+        });
+
+        try {
+            await togglePinNote(session.user.id, file.id, wasPinned);
+        } catch (err: any) {
+            setPinnedIds((prev) => {
+                const next = new Set(prev);
+                if (wasPinned) next.add(file.id);
+                else next.delete(file.id);
+                return next;
+            });
+            Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
     };
 
@@ -661,10 +723,12 @@ const SubjectScreen = () => {
                                                 activeTheme={activeTheme}
                                                 router={router}
                                                 upvotedIds={upvotedIds}
+                                                pinnedIds={pinnedIds}
                                                 currentUserId={currentUserId}
                                                 isAdmin={isAdmin}
                                                 deletingId={deletingId}
                                                 onToggleUpvote={handleToggleUpvote}
+                                                onTogglePin={handleTogglePin}
                                                 onDelete={handleDelete}
                                             />
                                         ))}

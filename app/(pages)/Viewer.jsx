@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp, IconTrash } from '@tabler/icons-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,9 +10,11 @@ import { useAppTheme } from '../../logic/ThemeProvider';
 import { OfflineManager } from '../../logic/OfflineManager';
 import {
     deleteSubmission,
+    fetchUserPinnedIds,
     fetchUserUpvotes,
     getSubmissionById,
     incrementDownloads,
+    togglePinNote,
     toggleSubmissionUpvote,
 } from '../../services/notesService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,6 +33,7 @@ const PdfViewer = () => {
 
     const [submission, setSubmission] = useState(null);
     const [isUpvoted, setIsUpvoted] = useState(false);
+    const [isPinned, setIsPinned] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
     const [localUri, setLocalUri] = useState(null);
@@ -110,18 +114,23 @@ const PdfViewer = () => {
         Promise.all([
             getSubmissionById(submissionId).catch(() => null),
             fetchUserUpvotes(session?.user?.id).catch(() => new Set()),
-        ]).then(([sub, votes]) => {
+            fetchUserPinnedIds(session?.user?.id).catch(() => new Set()),
+        ]).then(([sub, votes, pins]) => {
             if (!active) return;
             if (sub) {
                 setSubmission(sub);
                 setIsUpvoted(votes.has(sub.id));
             }
+            setIsPinned(pins.has(submissionId));
         });
         return () => {
             active = false;
         };
     }, [submissionId, session?.user?.id]);
 
+    const isOwnNote = Boolean(
+        submission && session?.user?.id && submission.user_id === session.user.id
+    );
     const canDelete = Boolean(
         submission &&
             session?.user?.id &&
@@ -137,6 +146,7 @@ const PdfViewer = () => {
             ]);
             return;
         }
+        if (submission.user_id === session.user.id) return;
         const wasUpvoted = isUpvoted;
         const delta = wasUpvoted ? -1 : 1;
         setIsUpvoted(!wasUpvoted);
@@ -151,6 +161,22 @@ const PdfViewer = () => {
                 prev ? { ...prev, upvotes_count: Math.max(0, (prev.upvotes_count ?? 0) - delta) } : prev
             );
             Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleTogglePin = async () => {
+        if (!submissionId) return;
+        if (!session?.user?.id) {
+            Alert.alert('Sign in required', 'Sign in with Google to pin notes for quick access.');
+            return;
+        }
+        const wasPinned = isPinned;
+        setIsPinned(!wasPinned);
+        try {
+            await togglePinNote(session.user.id, submissionId, wasPinned);
+        } catch (err) {
+            setIsPinned(wasPinned);
+            Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
     };
 
@@ -280,7 +306,25 @@ const PdfViewer = () => {
                     {typeof title === 'string' ? title : "Reading Note"}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {submission && (
+                    {submissionId && (
+                        <Pressable
+                            onPress={handleTogglePin}
+                            style={{
+                                padding: 8,
+                                borderRadius: 20,
+                                backgroundColor: isPinned ? colors.accent + '20' : colors.card,
+                                borderWidth: 1,
+                                borderColor: isPinned ? colors.accent : colors.border,
+                            }}
+                        >
+                            <Ionicons
+                                name={isPinned ? 'pin' : 'pin-outline'}
+                                size={18}
+                                color={isPinned ? colors.accent : colors.textSecondary}
+                            />
+                        </Pressable>
+                    )}
+                    {submission && !isOwnNote && (
                         <Pressable
                             onPress={handleToggleUpvote}
                             style={{

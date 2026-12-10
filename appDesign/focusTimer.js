@@ -1,5 +1,5 @@
 import notifee, { AndroidImportance } from '@notifee/react-native';
-import { IconClock, IconPlayerPlay, IconPlayerStop, IconBell, IconDice } from '@tabler/icons-react-native';
+import { IconClock, IconPlayerPlay, IconPlayerStop, IconBell, IconDice, IconX } from '@tabler/icons-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../logic/ThemeProvider';
@@ -155,7 +155,7 @@ function WavySlider({ value, onValueChange, minimumValue, maximumValue, activeCo
     );
 }
 
-export default function FocusTimer() {
+export default function FocusTimer({ onClose } = {}) {
     const { colors, activeTheme } = useAppTheme();
     const [isFocusing, setIsFocusing] = useState(false);
     const [totalTime, setTotalTime] = useState(60 * 60); // Default 60 mins
@@ -321,7 +321,22 @@ export default function FocusTimer() {
                 <View style={[styles.iconWrap, { backgroundColor: activeTheme === 'dark' ? 'rgba(76, 175, 80, 0.15)' : '#E8F5E9' }]}>
                     <IconClock size={20} color={activeTheme === 'dark' ? '#4CAF50' : '#2E7D32'} />
                 </View>
-                <Text style={[styles.title, { color: colors.textPrimary }]}>লেখাপড়া মোড</Text>
+                <Text style={[styles.title, { color: colors.textPrimary, flex: 1 }]}>লেখাপড়া মোড</Text>
+                {onClose && (
+                    <Pressable
+                        onPress={onClose}
+                        hitSlop={8}
+                        style={({ pressed }) => [
+                            styles.closeButton,
+                            {
+                                backgroundColor: activeTheme === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
+                                opacity: pressed ? 0.7 : 1,
+                            },
+                        ]}
+                    >
+                        <IconX size={16} color={colors.textSecondary} />
+                    </Pressable>
+                )}
             </View>
 
             {isFocusing ? (
@@ -541,6 +556,13 @@ const styles = StyleSheet.create({
         width: 32,
         height: 32,
         borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    closeButton: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
         alignItems: 'center',
         justifyContent: 'center',
     },

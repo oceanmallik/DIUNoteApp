@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {
     IconAlertCircle,
@@ -30,10 +31,12 @@ import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
     deleteSubmission,
+    fetchUserPinnedIds,
     fetchUserUpvotes,
     getFileTypeLabel,
     getSubmissionById,
     SubmissionRow,
+    togglePinNote,
     toggleSubmissionUpvote,
 } from '../../services/notesService';
 
@@ -57,6 +60,7 @@ export default function CodeViewer() {
 
     const [submission, setSubmission] = useState<SubmissionRow | null>(null);
     const [isUpvoted, setIsUpvoted] = useState(false);
+    const [isPinned, setIsPinned] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -72,9 +76,10 @@ export default function CodeViewer() {
             }
             try {
                 setIsLoading(true);
-                const [row, userVotes] = await Promise.all([
+                const [row, userVotes, userPins] = await Promise.all([
                     getSubmissionById(submissionId),
                     fetchUserUpvotes(session?.user?.id),
+                    fetchUserPinnedIds(session?.user?.id),
                 ]);
                 if (!active) return;
                 if (!row) {
@@ -82,6 +87,7 @@ export default function CodeViewer() {
                 } else {
                     setSubmission(row);
                     setIsUpvoted(userVotes.has(row.id));
+                    setIsPinned(userPins.has(row.id));
                 }
             } catch (err) {
                 if (!active) return;
@@ -103,6 +109,9 @@ export default function CodeViewer() {
     const languageLabel = getFileTypeLabel(submission?.file_type);
     const authorName = submission?.profiles?.full_name;
     const lines = codeText.split('\n');
+    const isOwnNote = Boolean(
+        submission && session?.user?.id && submission.user_id === session.user.id
+    );
     const canDelete = Boolean(
         submission &&
             session?.user?.id &&
@@ -137,6 +146,7 @@ export default function CodeViewer() {
             ]);
             return;
         }
+        if (submission.user_id === session.user.id) return;
 
         const wasUpvoted = isUpvoted;
         const delta = wasUpvoted ? -1 : 1;
@@ -157,6 +167,22 @@ export default function CodeViewer() {
                     : prev
             );
             Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleTogglePin = async () => {
+        if (!submissionId) return;
+        if (!session?.user?.id) {
+            Alert.alert('Sign in required', 'Sign in with Google to pin notes for quick access.');
+            return;
+        }
+        const wasPinned = isPinned;
+        setIsPinned(!wasPinned);
+        try {
+            await togglePinNote(session.user.id, submissionId, wasPinned);
+        } catch (err: any) {
+            setIsPinned(wasPinned);
+            Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
     };
 
@@ -231,32 +257,34 @@ export default function CodeViewer() {
                                     </Text>
                                 </View>
                                 <View style={styles.metaRightRow}>
-                                    <Pressable
-                                        onPress={handleToggleUpvote}
-                                        style={[
-                                            styles.upvotePill,
-                                            {
-                                                backgroundColor: isUpvoted
-                                                    ? colors.accent + '20'
-                                                    : colors.background,
-                                                borderColor: isUpvoted ? colors.accent : colors.border,
-                                            },
-                                        ]}
-                                    >
-                                        <IconArrowBigUp
-                                            color={isUpvoted ? colors.accent : colors.textSecondary}
-                                            size={15}
-                                            fill={isUpvoted ? colors.accent : 'transparent'}
-                                        />
-                                        <Text
+                                    {!isOwnNote && (
+                                        <Pressable
+                                            onPress={handleToggleUpvote}
                                             style={[
-                                                styles.upvoteText,
-                                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                                styles.upvotePill,
+                                                {
+                                                    backgroundColor: isUpvoted
+                                                        ? colors.accent + '20'
+                                                        : colors.background,
+                                                    borderColor: isUpvoted ? colors.accent : colors.border,
+                                                },
                                             ]}
                                         >
-                                            {submission?.upvotes_count ?? 0}
-                                        </Text>
-                                    </Pressable>
+                                            <IconArrowBigUp
+                                                color={isUpvoted ? colors.accent : colors.textSecondary}
+                                                size={15}
+                                                fill={isUpvoted ? colors.accent : 'transparent'}
+                                            />
+                                            <Text
+                                                style={[
+                                                    styles.upvoteText,
+                                                    { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                                ]}
+                                            >
+                                                {submission?.upvotes_count ?? 0}
+                                            </Text>
+                                        </Pressable>
+                                    )}
                                     {submission?.course_code ? (
                                         <Text style={[styles.courseCode, { color: colors.textSecondary }]}>
                                             {submission.course_code}
@@ -409,7 +437,31 @@ export default function CodeViewer() {
                 )}
             </ScrollView>
 
-            <Header title={displayTitle} showBack={true} />
+            <Header
+                title={displayTitle}
+                showBack={true}
+                rightComponent={
+                    submissionId ? (
+                        <Pressable
+                            onPress={handleTogglePin}
+                            style={({ pressed }) => [
+                                {
+                                    padding: 6,
+                                    borderRadius: 18,
+                                    backgroundColor: isPinned ? colors.accent + '20' : 'transparent',
+                                    opacity: pressed ? 0.7 : 1,
+                                },
+                            ]}
+                        >
+                            <Ionicons
+                                name={isPinned ? 'pin' : 'pin-outline'}
+                                size={22}
+                                color={isPinned ? colors.accent : colors.textPrimary}
+                            />
+                        </Pressable>
+                    ) : null
+                }
+            />
         </View>
     );
 }

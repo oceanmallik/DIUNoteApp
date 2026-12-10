@@ -30,7 +30,7 @@ export interface SubmissionRow {
   r2_key: string | null;
   file_size_bytes: number | null;
   code_content: string | null;
-  is_pinned: boolean | null;
+  is_pinned?: boolean | null;
   upvotes_count: number | null;
   downloads_count: number | null;
   created_at: string;
@@ -630,4 +630,88 @@ export async function deleteSubmission({
     memorySubmissions = memorySubmissions.filter((s) => s.id !== submissionId);
     AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(memorySubmissions)).catch(() => {});
   }
+}
+
+export async function fetchPinnedSubmissions(): Promise<SubmissionRow[]> {
+  const { data, error } = await supabase
+    .from('submissions')
+    .select(
+      'id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, code_content, is_pinned, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name)'
+    )
+    .eq('is_pinned', true)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []) as unknown as SubmissionRow[];
+}
+
+export async function fetchUserPinnedIds(userId: string | null | undefined): Promise<Set<string>> {
+  if (!userId) return new Set();
+
+  const { data, error } = await supabase
+    .from('pinned_notes')
+    .select('submission_id')
+    .eq('user_id', userId);
+
+  if (error || !data) return new Set();
+  return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+}
+
+export async function fetchUserPinnedNotes(userId: string | null | undefined): Promise<SubmissionRow[]> {
+  if (!userId) return [];
+
+  const { data, error } = await supabase
+    .from('pinned_notes')
+    .select(
+      'created_at, submissions!inner(id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, code_content, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name))'
+    )
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = (data || []) as unknown as {
+    created_at: string;
+    submissions: SubmissionRow | SubmissionRow[] | null;
+  }[];
+
+  const flattened: SubmissionRow[] = [];
+  for (const row of rows) {
+    if (!row.submissions) continue;
+    if (Array.isArray(row.submissions)) {
+      if (row.submissions[0]) flattened.push(row.submissions[0]);
+    } else {
+      flattened.push(row.submissions);
+    }
+  }
+  return flattened;
+}
+
+export async function togglePinNote(
+  userId: string,
+  submissionId: string,
+  currentlyPinned: boolean
+): Promise<boolean> {
+  if (currentlyPinned) {
+    const { error } = await supabase
+      .from('pinned_notes')
+      .delete()
+      .eq('user_id', userId)
+      .eq('submission_id', submissionId);
+
+    if (error) throw new Error(error.message);
+    return false;
+  }
+
+  const { error } = await supabase
+    .from('pinned_notes')
+    .insert({ user_id: userId, submission_id: submissionId });
+
+  if (error) throw new Error(error.message);
+  return true;
 }

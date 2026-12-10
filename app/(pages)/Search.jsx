@@ -12,6 +12,7 @@ import {
     ActivityIndicator,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
     IconSearch,
     IconFileText,
@@ -19,7 +20,6 @@ import {
     IconSchool,
     IconDownload,
     IconCheck,
-    IconPin,
     IconArrowBigUp,
     IconTrash,
 } from '@tabler/icons-react-native';
@@ -33,11 +33,13 @@ import { OfflineManager } from '../../logic/OfflineManager';
 import {
     deleteSubmission,
     fetchAllSubmissions,
+    fetchUserPinnedIds,
     fetchUserUpvotes,
     getFileTypeLabel,
     incrementDownloads,
     isCodeFileType,
     mapSubmissionToMaterial,
+    togglePinNote,
     toggleSubmissionUpvote,
 } from '../../services/notesService';
 
@@ -56,9 +58,12 @@ const SearchFileItem = ({
     activeTheme,
     router,
     isUpvoted,
+    isPinned,
+    isOwnNote,
     canDelete,
     isDeleting,
     onToggleUpvote,
+    onTogglePin,
     onDelete,
 }) => {
     const isCode = isCodeFileType(item.fileType);
@@ -136,7 +141,7 @@ const SearchFileItem = ({
                 styles.resultCard,
                 {
                     backgroundColor: colors.card,
-                    borderColor: item.isPinned ? colors.accent : colors.border,
+                    borderColor: isPinned ? colors.accent : colors.border,
                 },
                 pressed && { opacity: 0.7 },
             ]}
@@ -152,12 +157,6 @@ const SearchFileItem = ({
                     <Mountain title={item.filename} style={[styles.fileTitle, { color: colors.textPrimary }]} numberOfLines={1} />
                 </View>
                 <View style={styles.contextRow}>
-                    {item.isPinned && (
-                        <View style={[styles.pinnedBadge, { backgroundColor: colors.accent + '20' }]}>
-                            <IconPin color={colors.accent} size={11} />
-                            <Text style={[styles.pinnedText, { color: colors.accent }]}>Pinned</Text>
-                        </View>
-                    )}
                     <Tree title={item.context} style={[styles.fileContext, { color: colors.textSecondary }]} numberOfLines={1} />
                 </View>
 
@@ -181,11 +180,11 @@ const SearchFileItem = ({
 
             <View style={styles.fileRight}>
                 <Pressable
-                    onPress={() => onToggleUpvote(item)}
+                    onPress={() => onTogglePin(item)}
                     style={[
-                        styles.upvotePill,
+                        styles.downloadButton,
                         {
-                            backgroundColor: isUpvoted
+                            backgroundColor: isPinned
                                 ? colors.accent + '20'
                                 : activeTheme === 'dark'
                                 ? 'rgba(255, 255, 255, 0.05)'
@@ -193,20 +192,42 @@ const SearchFileItem = ({
                         },
                     ]}
                 >
-                    <IconArrowBigUp
-                        color={isUpvoted ? colors.accent : colors.textSecondary}
-                        size={14}
-                        fill={isUpvoted ? colors.accent : 'transparent'}
+                    <Ionicons
+                        name={isPinned ? 'pin' : 'pin-outline'}
+                        size={16}
+                        color={isPinned ? colors.accent : colors.textSecondary}
                     />
-                    <Text
+                </Pressable>
+
+                {!isOwnNote && (
+                    <Pressable
+                        onPress={() => onToggleUpvote(item)}
                         style={[
-                            styles.upvoteText,
-                            { color: isUpvoted ? colors.accent : colors.textSecondary },
+                            styles.upvotePill,
+                            {
+                                backgroundColor: isUpvoted
+                                    ? colors.accent + '20'
+                                    : activeTheme === 'dark'
+                                    ? 'rgba(255, 255, 255, 0.05)'
+                                    : 'rgba(0, 0, 0, 0.04)',
+                            },
                         ]}
                     >
-                        {item.upvotesCount ?? 0}
-                    </Text>
-                </Pressable>
+                        <IconArrowBigUp
+                            color={isUpvoted ? colors.accent : colors.textSecondary}
+                            size={14}
+                            fill={isUpvoted ? colors.accent : 'transparent'}
+                        />
+                        <Text
+                            style={[
+                                styles.upvoteText,
+                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                            ]}
+                        >
+                            {item.upvotesCount ?? 0}
+                        </Text>
+                    </Pressable>
+                )}
 
                 {canDelete && (
                     <Pressable
@@ -293,6 +314,7 @@ export default function Search() {
     const [allFiles, setAllFiles] = useState([]);
     const [filteredFiles, setFilteredFiles] = useState([]);
     const [upvotedIds, setUpvotedIds] = useState(new Set());
+    const [pinnedIds, setPinnedIds] = useState(new Set());
     const [deletingId, setDeletingId] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -303,9 +325,10 @@ export default function Search() {
             else setIsLoading(true);
 
             try {
-                const [submissions, userVotes] = await Promise.all([
+                const [submissions, userVotes, userPins] = await Promise.all([
                     fetchAllSubmissions(isRefresh),
                     fetchUserUpvotes(session?.user?.id),
+                    fetchUserPinnedIds(session?.user?.id),
                 ]);
 
                 const mapped = submissions
@@ -323,13 +346,11 @@ export default function Search() {
                             context: contextParts.join(' • '),
                         };
                     })
-                    .sort((a, b) => {
-                        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-                        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-                    });
+                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
                 setAllFiles(mapped);
                 setUpvotedIds(userVotes);
+                setPinnedIds(userPins);
             } catch (error) {
                 console.error('Failed to load notes for search', error);
             } finally {
@@ -374,6 +395,7 @@ export default function Search() {
             ]);
             return;
         }
+        if (item.userId === session.user.id) return;
 
         const wasUpvoted = upvotedIds.has(item.id);
         const delta = wasUpvoted ? -1 : 1;
@@ -410,6 +432,33 @@ export default function Search() {
                 )
             );
             Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleTogglePin = async (item) => {
+        if (!session?.user?.id) {
+            Alert.alert('Sign in required', 'Sign in with Google to pin notes for quick access.');
+            return;
+        }
+
+        const wasPinned = pinnedIds.has(item.id);
+        setPinnedIds((prev) => {
+            const next = new Set(prev);
+            if (wasPinned) next.delete(item.id);
+            else next.add(item.id);
+            return next;
+        });
+
+        try {
+            await togglePinNote(session.user.id, item.id, wasPinned);
+        } catch (err) {
+            setPinnedIds((prev) => {
+                const next = new Set(prev);
+                if (wasPinned) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+            });
+            Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
     };
 
@@ -455,9 +504,11 @@ export default function Search() {
             activeTheme={activeTheme}
             router={router}
             isUpvoted={upvotedIds.has(item.id)}
+            isOwnNote={Boolean(currentUserId && item.userId === currentUserId)}
             canDelete={Boolean(currentUserId && (item.userId === currentUserId || isAdmin))}
             isDeleting={deletingId === item.id}
             onToggleUpvote={handleToggleUpvote}
+            onTogglePin={handleTogglePin}
             onDelete={handleDelete}
         />
     );
