@@ -1,12 +1,17 @@
+import {
+  GoogleSignin,
+  isCancelledResponse,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import { Session, User } from '@supabase/supabase-js';
-import * as AuthSession from 'expo-auth-session';
-import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { supabase } from '../services/supabase';
 
-WebBrowser.maybeCompleteAuthSession();
+GoogleSignin.configure({
+  webClientId: '386416086744-f47je2vdk4kba4150jkdmdnv1lli92l8.apps.googleusercontent.com',
+  offlineAccess: false,
+});
 
 export interface UserProfile {
   id: string;
@@ -47,49 +52,12 @@ export function useAuth(): AuthContextValue {
   return useContext(AuthContext);
 }
 
-function extractAuthParams(rawUrl: string): Record<string, string> {
-  const params: Record<string, string> = {};
-
-  try {
-    const parsed = Linking.parse(rawUrl);
-    if (parsed.queryParams) {
-      for (const [key, value] of Object.entries(parsed.queryParams)) {
-        if (typeof value === 'string') {
-          params[key] = value;
-        } else if (Array.isArray(value) && typeof value[0] === 'string') {
-          params[key] = value[0];
-        }
-      }
-    }
-  } catch (err) {
-    console.error('Linking.parse failed on auth callback URL:', err);
-  }
-
-  // Regex fallback across both query (?) and hash (#) segments for custom schemes
-  const paramMatches = rawUrl.matchAll(/[?&#]([^=&#]+)=([^&#]*)/g);
-  for (const match of paramMatches) {
-    try {
-      const key = decodeURIComponent(match[1]);
-      const value = decodeURIComponent(match[2].replace(/\+/g, ' '));
-      if (!params[key]) {
-        params[key] = value;
-      }
-    } catch {
-      params[match[1]] = match[2];
-    }
-  }
-
-  return params;
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [initialized, setInitialized] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
-
-  const processedUrlsRef = useRef<Set<string>>(new Set());
 
   const loadProfile = useCallback(async (userId: string | undefined | null): Promise<UserProfile | null> => {
     if (!userId) {
@@ -126,72 +94,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return loadProfile(uid);
   }, [loadProfile, session?.user?.id, user?.id]);
 
-  const handleAuthCallbackUrl = useCallback(
-    async (url: string): Promise<boolean> => {
-      if (!url || processedUrlsRef.current.has(url)) {
-        return false;
-      }
-
-      const params = extractAuthParams(url);
-      const hasAuthPayload = Boolean(
-        params.code ||
-          (params.access_token && params.refresh_token) ||
-          params.error ||
-          params.error_description
-      );
-
-      if (!hasAuthPayload) {
-        return false;
-      }
-
-      // Mark before awaiting so simultaneous Linking + WebBrowser callbacks do not double-exchange a PKCE code
-      processedUrlsRef.current.add(url);
-
-      if (params.error_description || params.error) {
-        const msg = params.error_description || params.error;
-        console.error('OAuth callback error:', msg, url);
-        Alert.alert('Login Error', msg);
-        return false;
-      }
-
-      if (params.code) {
-        const { data: exchanged, error } = await supabase.auth.exchangeCodeForSession(params.code);
-        if (error) {
-          console.error('supabase.auth.exchangeCodeForSession failed:', error);
-          Alert.alert('Login Error', error.message);
-          return false;
-        }
-        if (exchanged.session?.user?.id) {
-          setSession(exchanged.session);
-          setUser(exchanged.session.user);
-          await loadProfile(exchanged.session.user.id);
-        }
-        return true;
-      }
-
-      if (params.access_token && params.refresh_token) {
-        const { data: sessionData, error } = await supabase.auth.setSession({
-          access_token: params.access_token,
-          refresh_token: params.refresh_token,
-        });
-        if (error) {
-          console.error('supabase.auth.setSession failed:', error);
-          Alert.alert('Login Error', error.message);
-          return false;
-        }
-        if (sessionData.session?.user?.id) {
-          setSession(sessionData.session);
-          setUser(sessionData.session.user);
-          await loadProfile(sessionData.session.user.id);
-        }
-        return true;
-      }
-
-      return false;
-    },
-    [loadProfile]
-  );
-
   useEffect(() => {
     let mounted = true;
 
@@ -205,11 +107,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (currentSession?.user?.id) {
           await loadProfile(currentSession.user.id);
         }
-
-        const initialUrl = await Linking.getInitialURL();
-        if (mounted && initialUrl) {
-          await handleAuthCallbackUrl(initialUrl);
-        }
       } catch (err) {
         console.error('Auth initialization error:', err);
       } finally {
@@ -218,10 +115,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     init();
-
-    const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
-      handleAuthCallbackUrl(url);
-    });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
       if (!mounted) return;
@@ -236,44 +129,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       mounted = false;
-      linkingSubscription.remove();
       authListener.subscription.unsubscribe();
     };
-  }, [loadProfile, handleAuthCallbackUrl]);
+  }, [loadProfile]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     setAuthLoading(true);
     try {
-      const redirectTo = AuthSession.makeRedirectUri({
-        scheme: 'com.oceanmallik.diunote',
-        path: 'auth/callback',
-      });
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const response = await GoogleSignin.signIn();
 
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      if (isCancelledResponse(response)) {
+        return false;
+      }
+
+      const idToken =
+        response.data?.idToken ??
+        (response as unknown as { idToken?: string | null }).idToken ??
+        null;
+
+      if (!idToken) {
+        throw new Error('No Google ID token was received.');
+      }
+
+      const { data, error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
-        options: {
-          redirectTo,
-          skipBrowserRedirect: true,
-        },
+        token: idToken,
       });
 
-      if (error) throw error;
-      if (!data?.url) throw new Error('Could not initialize Google sign-in URL.');
+      if (error) {
+        Alert.alert('Sign in failed', error.message);
+        return false;
+      }
 
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      if (result.type === 'success' && result.url) {
-        return await handleAuthCallbackUrl(result.url);
+      const nextSession = data.session ?? null;
+      const nextUser = nextSession?.user ?? data.user ?? null;
+
+      if (nextSession) {
+        setSession(nextSession);
+      }
+      if (nextUser) {
+        setUser(nextUser);
+        await loadProfile(nextUser.id);
+        return true;
       }
 
       return false;
+    } catch (error: unknown) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === statusCodes.SIGN_IN_CANCELLED) {
+        return false;
+      }
+      throw error;
     } finally {
       setAuthLoading(false);
     }
-  }, [handleAuthCallbackUrl]);
+  }, [loadProfile]);
 
   const signOut = useCallback(async (): Promise<void> => {
     setAuthLoading(true);
     try {
+      try {
+        await GoogleSignin.signOut();
+      } catch (err) {
+        console.warn('GoogleSignin.signOut failed:', err);
+      }
       await supabase.auth.signOut();
       setSession(null);
       setUser(null);
