@@ -1,6 +1,6 @@
 import appLogo from "@/assets/images/android-icon-foreground.png"
 
-import { IconBook2, IconMoon, IconSun, IconUser, IconDownload, IconInfoCircle, IconBuildingBank, IconUsers, IconHeart, IconCreditCard } from '@tabler/icons-react-native'
+import { IconBook2, IconMoon, IconSun, IconUser, IconDownload, IconInfoCircle, IconBuildingBank, IconUsers, IconHeart, IconCreditCard, IconUpload } from '@tabler/icons-react-native'
 import { router, useFocusEffect } from 'expo-router'
 import React, { useRef, useState, useCallback, useEffect } from 'react'
 import { Animated, Image, Pressable, StyleSheet, Text, View, Modal, Platform, ScrollView } from 'react-native'
@@ -17,7 +17,7 @@ import { OfflineManager } from '../../logic/OfflineManager'
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const App = () => {
-  const { user } = useAuth();
+  const { user, profile, canUpload, isNonDiuUser } = useAuth();
   const tabBarHeight = 100;
   const { activeTheme, toggleTheme, colors } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -95,12 +95,13 @@ const App = () => {
     outputRange: ['-180deg', '0deg']
   });
 
-  const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
-  const initial = user?.email?.charAt(0)?.toUpperCase() ?? "?";
+  const effectiveEmail = profile?.email || user?.email;
+  const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
+  const initial = effectiveEmail?.charAt(0)?.toUpperCase() ?? "?";
 
   const provider = user?.app_metadata?.provider || 'Email';
   const prov = provider.toLowerCase();
-  const isGoogle = prov === 'google' || user?.email?.endsWith('@diu.edu.bd');
+  const isGoogle = prov === 'google' || effectiveEmail?.endsWith('@diu.edu.bd');
   const isGithub = prov === 'github';
 
   const renderAvatarInner = () => {
@@ -185,7 +186,7 @@ const App = () => {
 
             {/* Account control */}
             <AnimatedPressable
-              onPress={() => (user ? router.push('/profile') : router.push('/login'))}
+              onPress={() => router.push('/profile')}
               onPressIn={() => Animated.spring(avatarScale, { toValue: 0.9, useNativeDriver: true }).start()}
               onPressOut={() => Animated.spring(avatarScale, { toValue: 1, useNativeDriver: true }).start()}
               style={[
@@ -240,6 +241,44 @@ const App = () => {
                 <Tree title="Downloads" style={[styles.quickButtonText, { color: colors.textPrimary }]} />
               </Pressable>
             </View>
+
+            {canUpload && (
+              <Pressable
+                onPress={() => router.push('/Submit')}
+                style={[
+                  styles.quickButton,
+                  {
+                    backgroundColor: colors.accent,
+                    shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.08,
+                  },
+                ]}
+              >
+                <IconUpload size={22} color={activeTheme === 'dark' ? '#000000' : '#FFFFFF'} />
+                <Tree
+                  title="+ Upload Notes"
+                  style={[styles.quickButtonText, { color: activeTheme === 'dark' ? '#000000' : '#FFFFFF' }]}
+                />
+              </Pressable>
+            )}
+
+            {isNonDiuUser && (
+              <View
+                style={[
+                  styles.quickButton,
+                  {
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.accent,
+                    paddingHorizontal: 14,
+                  },
+                ]}
+              >
+                <IconInfoCircle size={18} color={colors.accent} />
+                <Text style={{ flex: 1, fontSize: 12, fontFamily: 'SpaceGrotesk-Regular', color: colors.textSecondary }}>
+                  Browsing is open to everyone. Uploading requires a @diu.edu.bd account.
+                </Text>
+              </View>
+            )}
 
             <Pressable 
               onPress={() => router.push('/donation')} 

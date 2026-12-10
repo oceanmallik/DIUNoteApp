@@ -1,13 +1,19 @@
-import { IconArrowLeft, IconX, IconBrandGoogle } from '@tabler/icons-react-native';
-import * as WebBrowser from 'expo-web-browser';
+import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp, IconTrash } from '@tabler/icons-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useRef, useState, useEffect } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, Dimensions } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Pdf from 'react-native-pdf';
+import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { OfflineManager } from '../../logic/OfflineManager';
-import { incrementDownloads } from '../../services/notesService';
+import {
+    deleteSubmission,
+    fetchUserUpvotes,
+    getSubmissionById,
+    incrementDownloads,
+    toggleSubmissionUpvote,
+} from '../../services/notesService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PdfViewer = () => {
@@ -19,7 +25,12 @@ const PdfViewer = () => {
     const submissionId = Array.isArray(params.submissionId) ? params.submissionId[0] : params.submissionId;
     const router = useRouter();
     const { colors } = useAppTheme();
+    const { session, profile, refreshProfile } = useAuth();
     const insets = useSafeAreaInsets();
+
+    const [submission, setSubmission] = useState(null);
+    const [isUpvoted, setIsUpvoted] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const [localUri, setLocalUri] = useState(null);
     const [isCheckingLocal, setIsCheckingLocal] = useState(true);
@@ -93,10 +104,87 @@ const PdfViewer = () => {
     };
 
     useEffect(() => {
-        if (submissionId) {
-            incrementDownloads(submissionId);
+        if (!submissionId) return;
+        incrementDownloads(submissionId);
+        let active = true;
+        Promise.all([
+            getSubmissionById(submissionId).catch(() => null),
+            fetchUserUpvotes(session?.user?.id).catch(() => new Set()),
+        ]).then(([sub, votes]) => {
+            if (!active) return;
+            if (sub) {
+                setSubmission(sub);
+                setIsUpvoted(votes.has(sub.id));
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [submissionId, session?.user?.id]);
+
+    const canDelete = Boolean(
+        submission &&
+            session?.user?.id &&
+            (submission.user_id === session.user.id || profile?.role === 'admin')
+    );
+
+    const handleToggleUpvote = async () => {
+        if (!submission) return;
+        if (!session?.user?.id) {
+            Alert.alert('Sign In Required', 'Please sign in with Google to upvote notes.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign In', onPress: () => router.push('/profile') },
+            ]);
+            return;
         }
-    }, [submissionId]);
+        const wasUpvoted = isUpvoted;
+        const delta = wasUpvoted ? -1 : 1;
+        setIsUpvoted(!wasUpvoted);
+        setSubmission((prev) =>
+            prev ? { ...prev, upvotes_count: Math.max(0, (prev.upvotes_count ?? 0) + delta) } : prev
+        );
+        try {
+            await toggleSubmissionUpvote(session.user.id, submission.id, wasUpvoted);
+        } catch (err) {
+            setIsUpvoted(wasUpvoted);
+            setSubmission((prev) =>
+                prev ? { ...prev, upvotes_count: Math.max(0, (prev.upvotes_count ?? 0) - delta) } : prev
+            );
+            Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleDelete = () => {
+        if (!submission || !session?.access_token) return;
+        Alert.alert(
+            'Delete Submission',
+            `Are you sure you want to delete "${submission.title}"? This cannot be undone.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setIsDeleting(true);
+                        try {
+                            await deleteSubmission({
+                                submissionId: submission.id,
+                                fileType: submission.file_type,
+                                r2Key: submission.r2_key,
+                                accessToken: session.access_token,
+                            });
+                            refreshProfile();
+                            router.back();
+                        } catch (err) {
+                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
+                        } finally {
+                            setIsDeleting(false);
+                        }
+                    },
+                },
+            ]
+        );
+    };
 
     useEffect(() => {
         if (typeof url === 'string') {
@@ -191,12 +279,64 @@ const PdfViewer = () => {
                 <Text style={[styles.headerTitle, { color: colors.textPrimary, flex: 1, paddingRight: 8 }]} numberOfLines={1} ellipsizeMode="tail">
                     {typeof title === 'string' ? title : "Reading Note"}
                 </Text>
-                <Pressable 
-                    onPress={() => router.push('/browser')}
-                    style={{ padding: 8, borderRadius: 20, backgroundColor: colors.card, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 }}
-                >
-                    <IconBrandGoogle color={colors.accent} size={22} />
-                </Pressable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {submission && (
+                        <Pressable
+                            onPress={handleToggleUpvote}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 4,
+                                paddingHorizontal: 10,
+                                paddingVertical: 7,
+                                borderRadius: 18,
+                                backgroundColor: isUpvoted ? colors.accent + '20' : colors.card,
+                                borderWidth: 1,
+                                borderColor: isUpvoted ? colors.accent : colors.border,
+                            }}
+                        >
+                            <IconArrowBigUp
+                                color={isUpvoted ? colors.accent : colors.textSecondary}
+                                size={16}
+                                fill={isUpvoted ? colors.accent : 'transparent'}
+                            />
+                            <Text
+                                style={{
+                                    fontSize: 12,
+                                    fontFamily: 'SpaceGrotesk-Bold',
+                                    color: isUpvoted ? colors.accent : colors.textSecondary,
+                                }}
+                            >
+                                {submission.upvotes_count ?? 0}
+                            </Text>
+                        </Pressable>
+                    )}
+                    {canDelete && (
+                        <Pressable
+                            onPress={handleDelete}
+                            disabled={isDeleting}
+                            style={{
+                                padding: 8,
+                                borderRadius: 20,
+                                backgroundColor: colors.card,
+                                borderWidth: 1,
+                                borderColor: colors.destructive,
+                            }}
+                        >
+                            {isDeleting ? (
+                                <ActivityIndicator size="small" color={colors.destructive} />
+                            ) : (
+                                <IconTrash color={colors.destructive} size={18} />
+                            )}
+                        </Pressable>
+                    )}
+                    <Pressable 
+                        onPress={() => router.push('/browser')}
+                        style={{ padding: 8, borderRadius: 20, backgroundColor: colors.card, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 }}
+                    >
+                        <IconBrandGoogle color={colors.accent} size={22} />
+                    </Pressable>
+                </View>
             </Animated.View>
             
             <View

@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, TextInput, FlatList, Pressable, ScrollView, Text, RefreshControl } from 'react-native';
+import {
+    View,
+    StyleSheet,
+    TextInput,
+    FlatList,
+    Pressable,
+    ScrollView,
+    Text,
+    RefreshControl,
+    Alert,
+    ActivityIndicator,
+} from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
     IconSearch,
@@ -9,19 +20,25 @@ import {
     IconDownload,
     IconCheck,
     IconPin,
+    IconArrowBigUp,
+    IconTrash,
 } from '@tabler/icons-react-native';
 
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { Mountain, Tree } from '../../appDesign/texts';
+import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { BentoLoader } from '../../appDesign/loader';
 import { OfflineManager } from '../../logic/OfflineManager';
 import {
+    deleteSubmission,
     fetchAllSubmissions,
+    fetchUserUpvotes,
     getFileTypeLabel,
     incrementDownloads,
     isCodeFileType,
     mapSubmissionToMaterial,
+    toggleSubmissionUpvote,
 } from '../../services/notesService';
 
 const FILTER_PILLS = [
@@ -33,7 +50,17 @@ const FILTER_PILLS = [
     { label: 'SQL', value: 'sql' },
 ];
 
-const SearchFileItem = ({ item, colors, activeTheme, router }) => {
+const SearchFileItem = ({
+    item,
+    colors,
+    activeTheme,
+    router,
+    isUpvoted,
+    canDelete,
+    isDeleting,
+    onToggleUpvote,
+    onDelete,
+}) => {
     const isCode = isCodeFileType(item.fileType);
     const [isDownloaded, setIsDownloaded] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
@@ -153,6 +180,56 @@ const SearchFileItem = ({ item, colors, activeTheme, router }) => {
             </View>
 
             <View style={styles.fileRight}>
+                <Pressable
+                    onPress={() => onToggleUpvote(item)}
+                    style={[
+                        styles.upvotePill,
+                        {
+                            backgroundColor: isUpvoted
+                                ? colors.accent + '20'
+                                : activeTheme === 'dark'
+                                ? 'rgba(255, 255, 255, 0.05)'
+                                : 'rgba(0, 0, 0, 0.04)',
+                        },
+                    ]}
+                >
+                    <IconArrowBigUp
+                        color={isUpvoted ? colors.accent : colors.textSecondary}
+                        size={14}
+                        fill={isUpvoted ? colors.accent : 'transparent'}
+                    />
+                    <Text
+                        style={[
+                            styles.upvoteText,
+                            { color: isUpvoted ? colors.accent : colors.textSecondary },
+                        ]}
+                    >
+                        {item.upvotesCount ?? 0}
+                    </Text>
+                </Pressable>
+
+                {canDelete && (
+                    <Pressable
+                        onPress={() => onDelete(item)}
+                        disabled={isDeleting}
+                        style={[
+                            styles.downloadButton,
+                            {
+                                backgroundColor:
+                                    activeTheme === 'dark'
+                                        ? 'rgba(255, 94, 126, 0.12)'
+                                        : 'rgba(229, 75, 75, 0.08)',
+                            },
+                        ]}
+                    >
+                        {isDeleting ? (
+                            <ActivityIndicator size="small" color={colors.destructive} />
+                        ) : (
+                            <IconTrash color={colors.destructive} size={16} />
+                        )}
+                    </Pressable>
+                )}
+
                 {isCode ? (
                     <View
                         style={[
@@ -207,6 +284,7 @@ const SearchFileItem = ({ item, colors, activeTheme, router }) => {
 
 export default function Search() {
     const { colors, activeTheme } = useAppTheme();
+    const { session, profile, refreshProfile } = useAuth();
     const headerHeight = useHeaderHeight();
     const router = useRouter();
 
@@ -214,48 +292,59 @@ export default function Search() {
     const [selectedFileType, setSelectedFileType] = useState('all');
     const [allFiles, setAllFiles] = useState([]);
     const [filteredFiles, setFilteredFiles] = useState([]);
+    const [upvotedIds, setUpvotedIds] = useState(new Set());
+    const [deletingId, setDeletingId] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
-    useEffect(() => {
-        loadSubmissions(false);
-    }, []);
+    const loadSubmissions = useCallback(
+        async (isRefresh = false) => {
+            if (isRefresh) setRefreshing(true);
+            else setIsLoading(true);
 
-    const loadSubmissions = async (isRefresh = false) => {
-        if (isRefresh) setRefreshing(true);
-        else setIsLoading(true);
+            try {
+                const [submissions, userVotes] = await Promise.all([
+                    fetchAllSubmissions(isRefresh),
+                    fetchUserUpvotes(session?.user?.id),
+                ]);
 
-        try {
-            const submissions = await fetchAllSubmissions(isRefresh);
-            const mapped = submissions
-                .map((sub) => {
-                    const item = mapSubmissionToMaterial(sub);
-                    const contextParts = [
-                        item.courseCode || item.subjectTitle,
-                        item.courseCode && item.subjectTitle ? item.subjectTitle : null,
-                        item.examType?.toUpperCase(),
-                        item.topic,
-                    ].filter(Boolean);
+                const mapped = submissions
+                    .map((sub) => {
+                        const item = mapSubmissionToMaterial(sub);
+                        const contextParts = [
+                            item.courseCode || item.subjectTitle,
+                            item.courseCode && item.subjectTitle ? item.subjectTitle : null,
+                            item.examType?.toUpperCase(),
+                            item.topic,
+                        ].filter(Boolean);
 
-                    return {
-                        ...item,
-                        context: contextParts.join(' • '),
-                    };
-                })
-                .sort((a, b) => {
-                    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-                    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-                });
+                        return {
+                            ...item,
+                            context: contextParts.join(' • '),
+                        };
+                    })
+                    .sort((a, b) => {
+                        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+                        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                    });
 
-            setAllFiles(mapped);
-            setFilteredFiles(mapped);
-        } catch (error) {
-            console.error('Failed to load notes for search', error);
-        } finally {
-            if (isRefresh) setRefreshing(false);
-            else setIsLoading(false);
-        }
-    };
+                setAllFiles(mapped);
+                setUpvotedIds(userVotes);
+            } catch (error) {
+                console.error('Failed to load notes for search', error);
+            } finally {
+                if (isRefresh) setRefreshing(false);
+                else setIsLoading(false);
+            }
+        },
+        [session?.user?.id]
+    );
+
+    useFocusEffect(
+        useCallback(() => {
+            loadSubmissions(false);
+        }, [loadSubmissions])
+    );
 
     useEffect(() => {
         const query = searchQuery.trim().toLowerCase();
@@ -277,8 +366,100 @@ export default function Search() {
         setFilteredFiles(results);
     }, [searchQuery, selectedFileType, allFiles]);
 
+    const handleToggleUpvote = async (item) => {
+        if (!session?.user?.id) {
+            Alert.alert('Sign In Required', 'Please sign in with Google to upvote notes.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign In', onPress: () => router.push('/profile') },
+            ]);
+            return;
+        }
+
+        const wasUpvoted = upvotedIds.has(item.id);
+        const delta = wasUpvoted ? -1 : 1;
+
+        setUpvotedIds((prev) => {
+            const next = new Set(prev);
+            if (wasUpvoted) next.delete(item.id);
+            else next.add(item.id);
+            return next;
+        });
+
+        setAllFiles((prev) =>
+            prev.map((f) =>
+                f.id === item.id
+                    ? { ...f, upvotesCount: Math.max(0, (f.upvotesCount ?? 0) + delta) }
+                    : f
+            )
+        );
+
+        try {
+            await toggleSubmissionUpvote(session.user.id, item.id, wasUpvoted);
+        } catch (err) {
+            setUpvotedIds((prev) => {
+                const next = new Set(prev);
+                if (wasUpvoted) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+            });
+            setAllFiles((prev) =>
+                prev.map((f) =>
+                    f.id === item.id
+                        ? { ...f, upvotesCount: Math.max(0, (f.upvotesCount ?? 0) - delta) }
+                        : f
+                )
+            );
+            Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleDelete = (item) => {
+        if (!session?.access_token) return;
+        Alert.alert(
+            'Delete Submission',
+            `Are you sure you want to delete "${item.title}"? This cannot be undone.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setDeletingId(item.id);
+                        try {
+                            await deleteSubmission({
+                                submissionId: item.id,
+                                fileType: item.fileType,
+                                r2Key: item.r2Key,
+                                accessToken: session.access_token,
+                            });
+                            setAllFiles((prev) => prev.filter((f) => f.id !== item.id));
+                            refreshProfile();
+                        } catch (err) {
+                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
+                        } finally {
+                            setDeletingId(null);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const currentUserId = session?.user?.id ?? null;
+    const isAdmin = profile?.role === 'admin';
+
     const renderItem = ({ item }) => (
-        <SearchFileItem item={item} colors={colors} activeTheme={activeTheme} router={router} />
+        <SearchFileItem
+            item={item}
+            colors={colors}
+            activeTheme={activeTheme}
+            router={router}
+            isUpvoted={upvotedIds.has(item.id)}
+            canDelete={Boolean(currentUserId && (item.userId === currentUserId || isAdmin))}
+            isDeleting={deletingId === item.id}
+            onToggleUpvote={handleToggleUpvote}
+            onDelete={handleDelete}
+        />
     );
 
     return (
@@ -432,7 +613,7 @@ const styles = StyleSheet.create({
     },
     resultContent: {
         flex: 1,
-        paddingRight: 12,
+        paddingRight: 8,
     },
     titleRow: {
         flexDirection: 'row',
@@ -483,14 +664,28 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     fileRight: {
-        paddingLeft: 12,
+        paddingLeft: 6,
+        flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
+        gap: 6,
+    },
+    upvotePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderRadius: 10,
+    },
+    upvoteText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Bold',
     },
     downloadButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
         justifyContent: 'center',
         alignItems: 'center',
     },

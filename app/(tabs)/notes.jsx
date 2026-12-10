@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconSend, IconSearch } from '@tabler/icons-react-native';
+import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconPlus, IconSearch, IconUser, IconInfoCircle, IconUpload } from '@tabler/icons-react-native';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
@@ -8,6 +8,7 @@ import { TitleCard } from '../../appDesign/cards.js';
 import { triggerAccordionAnimation } from '../../appDesign/animations.js';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import { Mountain, Tree } from '../../appDesign/texts.js';
+import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
 
@@ -220,6 +221,7 @@ const Notes = () => {
     const router = useRouter();
     const tabBarHeight = 100;
     const { colors, activeTheme } = useAppTheme();
+    const { user, canUpload, isNonDiuUser } = useAuth();
     const headerHeight = useHeaderHeight();
 
     const [manifest, setManifest] = useState(null);
@@ -331,6 +333,39 @@ const Notes = () => {
                         />
                     }
                 >
+                    {canUpload && (
+                        <Pressable
+                            onPress={() => router.push('/Submit')}
+                            style={({ pressed }) => [
+                                styles.uploadCardButton,
+                                {
+                                    backgroundColor: colors.accent,
+                                    shadowOpacity: activeTheme === 'dark' ? 0.3 : 0.08,
+                                },
+                                pressed && { opacity: 0.85 },
+                            ]}
+                        >
+                            <IconPlus color={activeTheme === 'dark' ? '#02090C' : '#FFFFFF'} size={18} />
+                            <Text
+                                style={[
+                                    styles.uploadCardText,
+                                    { color: activeTheme === 'dark' ? '#02090C' : '#FFFFFF' },
+                                ]}
+                            >
+                                Upload Notes or Code
+                            </Text>
+                        </Pressable>
+                    )}
+
+                    {isNonDiuUser && (
+                        <View style={[styles.nonDiuBanner, { backgroundColor: colors.card, borderColor: colors.accent }]}>
+                            <IconInfoCircle color={colors.accent} size={18} />
+                            <Text style={[styles.nonDiuText, { color: colors.textSecondary }]}>
+                                Browsing is open to everyone. Uploading requires a @diu.edu.bd account.
+                            </Text>
+                        </View>
+                    )}
+
                     {isLoading && !refreshing ? (
                         <BentoLoader text="Fetching latest notes..." />
                     ) : error ? (
@@ -404,16 +439,25 @@ const Notes = () => {
                     </Pressable>
                 }
                 rightComponent={
-                    <Pressable 
-                        onPress={() => router.push('/Submit')}
-                        onPressIn={handlePlanePressIn}
-                        onPressOut={handlePlanePressOut}
-                        style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.8 }]}
-                    >
-                        <Animated.View style={{ transform: [{ translateY: planeTranslateY }, { translateX: planeTranslateX }, { rotate: planeRotate }, { scale: scaleAnim }] }}>
-                            <IconSend color={colors.textPrimary} size={24} />
-                        </Animated.View>
-                    </Pressable>
+                    canUpload ? (
+                        <Pressable
+                            onPress={() => router.push('/Submit')}
+                            onPressIn={handlePlanePressIn}
+                            onPressOut={handlePlanePressOut}
+                            style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.8 }]}
+                        >
+                            <Animated.View style={{ transform: [{ translateY: planeTranslateY }, { translateX: planeTranslateX }, { rotate: planeRotate }, { scale: scaleAnim }] }}>
+                                <IconUpload color={colors.textPrimary} size={24} />
+                            </Animated.View>
+                        </Pressable>
+                    ) : !user ? (
+                        <Pressable
+                            onPress={() => router.push('/profile')}
+                            style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.7 }]}
+                        >
+                            <IconUser color={colors.textPrimary} size={24} />
+                        </Pressable>
+                    ) : null
                 }
             />
         </View>
@@ -535,5 +579,50 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontStyle: 'italic',
         paddingVertical: 10,
+    },
+    uploadPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 16,
+    },
+    uploadPillText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Bold',
+    },
+    nonDiuBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        marginBottom: 12,
+    },
+    nonDiuText: {
+        flex: 1,
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Regular',
+        lineHeight: 17,
+    },
+    uploadCardButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        borderRadius: 16,
+        marginBottom: 14,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowRadius: 8,
+        elevation: 2,
+    },
+    uploadCardText: {
+        fontSize: 15,
+        fontFamily: 'SpaceGrotesk-Bold',
     },
 });

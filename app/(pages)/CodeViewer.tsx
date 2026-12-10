@@ -1,14 +1,18 @@
 import Clipboard from '@react-native-clipboard/clipboard';
 import {
     IconAlertCircle,
+    IconArrowBigUp,
     IconCheck,
     IconCopy,
     IconFileCode,
     IconShare,
+    IconTrash,
 } from '@tabler/icons-react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     Platform,
     Pressable,
     ScrollView,
@@ -22,11 +26,15 @@ import { TitleCard } from '../../appDesign/cards';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
 import { Mountain, Tree } from '../../appDesign/texts';
+import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
+    deleteSubmission,
+    fetchUserUpvotes,
     getFileTypeLabel,
     getSubmissionById,
     SubmissionRow,
+    toggleSubmissionUpvote,
 } from '../../services/notesService';
 
 const MONO_FONT = Platform.select({
@@ -36,16 +44,20 @@ const MONO_FONT = Platform.select({
 });
 
 export default function CodeViewer() {
+    const router = useRouter();
     const params = useLocalSearchParams();
     const submissionId = Array.isArray(params.id) ? params.id[0] : params.id;
     const titleParam = Array.isArray(params.title) ? params.title[0] : params.title;
     const subjectParam = Array.isArray(params.subject) ? params.subject[0] : params.subject;
 
     const { colors, activeTheme } = useAppTheme();
+    const { session, profile, refreshProfile } = useAuth();
     const headerHeight = useHeaderHeight();
     const insets = useSafeAreaInsets();
 
     const [submission, setSubmission] = useState<SubmissionRow | null>(null);
+    const [isUpvoted, setIsUpvoted] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
@@ -60,12 +72,16 @@ export default function CodeViewer() {
             }
             try {
                 setIsLoading(true);
-                const row = await getSubmissionById(submissionId);
+                const [row, userVotes] = await Promise.all([
+                    getSubmissionById(submissionId),
+                    fetchUserUpvotes(session?.user?.id),
+                ]);
                 if (!active) return;
                 if (!row) {
                     setError('Could not load this code file.');
                 } else {
                     setSubmission(row);
+                    setIsUpvoted(userVotes.has(row.id));
                 }
             } catch (err) {
                 if (!active) return;
@@ -78,7 +94,7 @@ export default function CodeViewer() {
         return () => {
             active = false;
         };
-    }, [submissionId]);
+    }, [submissionId, session?.user?.id]);
 
     const codeText = submission?.code_content ?? '';
     const displayTitle = submission?.title || (typeof titleParam === 'string' ? titleParam : 'Code Viewer');
@@ -87,6 +103,11 @@ export default function CodeViewer() {
     const languageLabel = getFileTypeLabel(submission?.file_type);
     const authorName = submission?.profiles?.full_name;
     const lines = codeText.split('\n');
+    const canDelete = Boolean(
+        submission &&
+            session?.user?.id &&
+            (submission.user_id === session.user.id || profile?.role === 'admin')
+    );
 
     const handleCopy = () => {
         if (!codeText) return;
@@ -105,6 +126,70 @@ export default function CodeViewer() {
         } catch {
             // User dismissed share sheet
         }
+    };
+
+    const handleToggleUpvote = async () => {
+        if (!submission) return;
+        if (!session?.user?.id) {
+            Alert.alert('Sign In Required', 'Please sign in with Google to upvote notes.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign In', onPress: () => router.push('/profile' as any) },
+            ]);
+            return;
+        }
+
+        const wasUpvoted = isUpvoted;
+        const delta = wasUpvoted ? -1 : 1;
+        setIsUpvoted(!wasUpvoted);
+        setSubmission((prev) =>
+            prev
+                ? { ...prev, upvotes_count: Math.max(0, (prev.upvotes_count ?? 0) + delta) }
+                : prev
+        );
+
+        try {
+            await toggleSubmissionUpvote(session.user.id, submission.id, wasUpvoted);
+        } catch (err: any) {
+            setIsUpvoted(wasUpvoted);
+            setSubmission((prev) =>
+                prev
+                    ? { ...prev, upvotes_count: Math.max(0, (prev.upvotes_count ?? 0) - delta) }
+                    : prev
+            );
+            Alert.alert('Upvote Failed', err?.message || 'Could not update upvote.');
+        }
+    };
+
+    const handleDelete = () => {
+        if (!submission || !session?.access_token) return;
+        Alert.alert(
+            'Delete Submission',
+            `Are you sure you want to delete "${displayTitle}"? This cannot be undone.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setIsDeleting(true);
+                        try {
+                            await deleteSubmission({
+                                submissionId: submission.id,
+                                fileType: submission.file_type,
+                                r2Key: submission.r2_key,
+                                accessToken: session.access_token,
+                            });
+                            refreshProfile();
+                            router.back();
+                        } catch (err: any) {
+                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
+                        } finally {
+                            setIsDeleting(false);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const codeSurfaceBg = activeTheme === 'dark' ? '#041116' : '#F4EFE6';
@@ -145,11 +230,39 @@ export default function CodeViewer() {
                                         {languageLabel}
                                     </Text>
                                 </View>
-                                {submission?.course_code ? (
-                                    <Text style={[styles.courseCode, { color: colors.textSecondary }]}>
-                                        {submission.course_code}
-                                    </Text>
-                                ) : null}
+                                <View style={styles.metaRightRow}>
+                                    <Pressable
+                                        onPress={handleToggleUpvote}
+                                        style={[
+                                            styles.upvotePill,
+                                            {
+                                                backgroundColor: isUpvoted
+                                                    ? colors.accent + '20'
+                                                    : colors.background,
+                                                borderColor: isUpvoted ? colors.accent : colors.border,
+                                            },
+                                        ]}
+                                    >
+                                        <IconArrowBigUp
+                                            color={isUpvoted ? colors.accent : colors.textSecondary}
+                                            size={15}
+                                            fill={isUpvoted ? colors.accent : 'transparent'}
+                                        />
+                                        <Text
+                                            style={[
+                                                styles.upvoteText,
+                                                { color: isUpvoted ? colors.accent : colors.textSecondary },
+                                            ]}
+                                        >
+                                            {submission?.upvotes_count ?? 0}
+                                        </Text>
+                                    </Pressable>
+                                    {submission?.course_code ? (
+                                        <Text style={[styles.courseCode, { color: colors.textSecondary }]}>
+                                            {submission.course_code}
+                                        </Text>
+                                    ) : null}
+                                </View>
                             </View>
 
                             <Mountain
@@ -222,6 +335,30 @@ export default function CodeViewer() {
                                     <IconShare color={colors.textPrimary} size={18} />
                                     <Text style={[styles.actionBtnText, { color: colors.textPrimary }]}>Share</Text>
                                 </Pressable>
+
+                                {canDelete && (
+                                    <Pressable
+                                        onPress={handleDelete}
+                                        disabled={isDeleting}
+                                        style={({ pressed }) => [
+                                            styles.deleteBtn,
+                                            {
+                                                backgroundColor:
+                                                    activeTheme === 'dark'
+                                                        ? 'rgba(255, 94, 126, 0.14)'
+                                                        : 'rgba(229, 75, 75, 0.1)',
+                                                borderColor: colors.destructive,
+                                                opacity: pressed || isDeleting ? 0.7 : 1,
+                                            },
+                                        ]}
+                                    >
+                                        {isDeleting ? (
+                                            <ActivityIndicator size="small" color={colors.destructive} />
+                                        ) : (
+                                            <IconTrash color={colors.destructive} size={18} />
+                                        )}
+                                    </Pressable>
+                                )}
                             </View>
                         </View>
 
@@ -303,6 +440,24 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         marginBottom: 8,
     },
+    metaRightRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    upvotePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    upvoteText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Bold',
+    },
     langBadge: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -355,6 +510,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 8,
         paddingHorizontal: 18,
+        paddingVertical: 11,
+        borderRadius: 14,
+        borderWidth: 1,
+    },
+    deleteBtn: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 14,
         paddingVertical: 11,
         borderRadius: 14,
         borderWidth: 1,

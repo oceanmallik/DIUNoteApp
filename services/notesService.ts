@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { R2_PUBLIC_URL, supabase } from './supabase';
+import { R2_PUBLIC_URL, WORKER_URL, supabase } from './supabase';
 
 const CACHE_SUBJECTS_KEY = '@cached_subjects_v2';
 const CACHE_SUBMISSIONS_KEY = '@cached_submissions_v2';
@@ -76,9 +76,11 @@ export interface CurriculumTree {
 
 export interface NoteMaterialItem {
   id: string;
+  userId: string | null;
   filename: string;
   title: string;
   url: string | null;
+  r2Key: string | null;
   fileType: string;
   codeContent: string | null;
   description: string | null;
@@ -364,9 +366,11 @@ export function mapSubmissionToMaterial(sub: SubmissionRow): NoteMaterialItem {
   const isCode = isCodeFileType(fileType);
   return {
     id: sub.id,
+    userId: sub.user_id ?? null,
     filename: sub.title,
     title: sub.title,
     url: isCode ? null : buildR2Url(sub.r2_key),
+    r2Key: sub.r2_key ?? null,
     fileType,
     codeContent: sub.code_content ?? null,
     description: sub.description ?? null,
@@ -521,4 +525,109 @@ export async function getSubmissionById(id: string): Promise<SubmissionRow | nul
 
   if (error || !data) return null;
   return data as SubmissionRow;
+}
+
+export function getDistinctDepartments(subjects: SubjectRow[]): string[] {
+  const defaults = ['SWE', 'CSE', 'EEE', 'BBA'];
+  const set = new Set<string>(defaults);
+  for (const row of subjects) {
+    const dept = (row.department || '').trim();
+    if (dept) set.add(dept);
+  }
+  return Array.from(set);
+}
+
+export function invalidateNotesCache(): void {
+  memorySubjects = null;
+  memorySubmissions = null;
+}
+
+export async function fetchUserUpvotes(userId: string | null | undefined): Promise<Set<string>> {
+  if (!userId) return new Set();
+  const { data, error } = await supabase
+    .from('upvotes')
+    .select('submission_id')
+    .eq('user_id', userId);
+
+  if (error || !data) return new Set();
+  return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+}
+
+export async function toggleSubmissionUpvote(
+  userId: string,
+  submissionId: string,
+  currentlyUpvoted: boolean
+): Promise<boolean> {
+  if (currentlyUpvoted) {
+    const { error } = await supabase
+      .from('upvotes')
+      .delete()
+      .eq('user_id', userId)
+      .eq('submission_id', submissionId);
+
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabase
+      .from('upvotes')
+      .insert({ user_id: userId, submission_id: submissionId });
+
+    if (error) throw new Error(error.message);
+  }
+
+  const delta = currentlyUpvoted ? -1 : 1;
+  if (memorySubmissions) {
+    memorySubmissions = memorySubmissions.map((s) =>
+      s.id === submissionId
+        ? { ...s, upvotes_count: Math.max(0, (s.upvotes_count ?? 0) + delta) }
+        : s
+    );
+    AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(memorySubmissions)).catch(() => {});
+  }
+
+  return !currentlyUpvoted;
+}
+
+export async function deleteSubmission({
+  submissionId,
+  fileType,
+  r2Key,
+  accessToken,
+}: {
+  submissionId: string;
+  fileType: string;
+  r2Key: string | null | undefined;
+  accessToken: string;
+}): Promise<void> {
+  if ((fileType || '').toLowerCase() === 'pdf' && r2Key) {
+    const workerRes = await fetch(WORKER_URL, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        submissionId,
+        r2Key,
+      }),
+    });
+
+    if (!workerRes.ok) {
+      let errMsg = `Failed to delete file from storage (${workerRes.status}).`;
+      try {
+        const body = await workerRes.json();
+        if (body?.error) errMsg = body.error;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(errMsg);
+    }
+  }
+
+  const { error } = await supabase.from('submissions').delete().eq('id', submissionId);
+  if (error) throw new Error(error.message);
+
+  if (memorySubmissions) {
+    memorySubmissions = memorySubmissions.filter((s) => s.id !== submissionId);
+    AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(memorySubmissions)).catch(() => {});
+  }
 }
