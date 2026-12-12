@@ -781,3 +781,24 @@ export async function fetchAllTimeLeaderboard(limit = 25): Promise<AllTimeLeader
     uploads_count: Number(row.uploads_count ?? 0),
   }));
 }
+
+/**
+ * Fetch submissions uploaded by a specific user.
+ */
+export async function fetchUserSubmissions(
+  userId: string | null | undefined
+): Promise<SubmissionRow[]> {
+  if (!userId) return [];
+
+  const { data, error } = await supabase
+    .from('submissions')
+    .select('*, profiles!submissions_user_id_fkey(full_name)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []) as SubmissionRow[];
+}

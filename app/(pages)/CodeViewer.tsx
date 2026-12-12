@@ -7,12 +7,10 @@ import {
     IconCopy,
     IconFileCode,
     IconShare,
-    IconTrash,
 } from '@tabler/icons-react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
     Alert,
     Platform,
     Pressable,
@@ -30,7 +28,6 @@ import { Mountain, Tree } from '../../appDesign/texts';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
-    deleteSubmission,
     fetchUserPinnedIds,
     fetchUserUpvotes,
     getFileTypeLabel,
@@ -54,14 +51,13 @@ export default function CodeViewer() {
     const subjectParam = Array.isArray(params.subject) ? params.subject[0] : params.subject;
 
     const { colors } = useAppTheme();
-    const { session, profile, refreshProfile } = useAuth();
+    const { session } = useAuth();
     const headerHeight = useHeaderHeight();
     const insets = useSafeAreaInsets();
 
     const [submission, setSubmission] = useState<SubmissionRow | null>(null);
     const [isUpvoted, setIsUpvoted] = useState(false);
     const [isPinned, setIsPinned] = useState(false);
-    const [isDeleting, setIsDeleting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
@@ -111,11 +107,6 @@ export default function CodeViewer() {
     const lines = codeText.split('\n');
     const isOwnNote = Boolean(
         submission && session?.user?.id && submission.user_id === session.user.id
-    );
-    const canDelete = Boolean(
-        submission &&
-            session?.user?.id &&
-            (submission.user_id === session.user.id || profile?.role === 'admin')
     );
 
     const handleCopy = () => {
@@ -184,38 +175,6 @@ export default function CodeViewer() {
             setIsPinned(wasPinned);
             Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
-    };
-
-    const handleDelete = () => {
-        if (!submission || !session?.access_token) return;
-        Alert.alert(
-            'Delete Submission',
-            `Are you sure you want to delete "${displayTitle}"? This cannot be undone.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        setIsDeleting(true);
-                        try {
-                            await deleteSubmission({
-                                submissionId: submission.id,
-                                fileType: submission.file_type,
-                                r2Key: submission.r2_key,
-                                accessToken: session.access_token,
-                            });
-                            refreshProfile();
-                            router.back();
-                        } catch (err: any) {
-                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
-                        } finally {
-                            setIsDeleting(false);
-                        }
-                    },
-                },
-            ]
-        );
     };
 
     const codeSurfaceBg = colors.surfaceElevated;
@@ -358,27 +317,6 @@ export default function CodeViewer() {
                                     <IconShare color={colors.textPrimary} size={16} />
                                     <Text style={[styles.actionBtnText, { color: colors.textPrimary }]}>Share</Text>
                                 </Pressable>
-
-                                {canDelete && (
-                                    <Pressable
-                                        onPress={handleDelete}
-                                        disabled={isDeleting}
-                                        style={({ pressed }) => [
-                                            styles.deleteBtn,
-                                            {
-                                                backgroundColor: pressed ? colors.cardPressed : colors.background,
-                                                borderColor: colors.border,
-                                                opacity: isDeleting ? 0.7 : 1,
-                                            },
-                                        ]}
-                                    >
-                                        {isDeleting ? (
-                                            <ActivityIndicator size="small" color={colors.destructive} />
-                                        ) : (
-                                            <IconTrash color={colors.destructive} size={16} />
-                                        )}
-                                    </Pressable>
-                                )}
                             </View>
                         </View>
 
@@ -554,14 +492,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 8,
         paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 6,
-        borderWidth: 1,
-    },
-    deleteBtn: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 12,
         paddingVertical: 10,
         borderRadius: 6,
         borderWidth: 1,

@@ -9,12 +9,11 @@ import {
     IconFileText,
     IconFolder,
     IconFolderOpen,
-    IconTrash,
     IconUpload,
 } from '@tabler/icons-react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TitleCard } from '../../appDesign/cards';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
@@ -23,7 +22,6 @@ import { useAuth } from '../../logic/AuthProvider';
 import { OfflineManager } from '../../logic/OfflineManager';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
-    deleteSubmission,
     fetchUserPinnedIds,
     fetchUserUpvotes,
     formatFileSize,
@@ -49,11 +47,8 @@ const FileItem = ({
     isUpvoted,
     isPinned,
     isOwnNote,
-    canDelete,
-    isDeleting,
     onToggleUpvote,
     onTogglePin,
-    onDelete,
 }: {
     file: NoteMaterialItem;
     subjectTitle: string;
@@ -63,11 +58,8 @@ const FileItem = ({
     isUpvoted: boolean;
     isPinned: boolean;
     isOwnNote: boolean;
-    canDelete: boolean;
-    isDeleting: boolean;
     onToggleUpvote: (file: NoteMaterialItem) => void;
     onTogglePin: (file: NoteMaterialItem) => void;
-    onDelete: (file: NoteMaterialItem) => void;
 }) => {
     const isCode = isCodeFileType(file.fileType);
     const [isDownloaded, setIsDownloaded] = useState(false);
@@ -235,27 +227,6 @@ const FileItem = ({
                     </Pressable>
                 )}
 
-                {canDelete && (
-                    <Pressable
-                        onPress={() => onDelete(file)}
-                        disabled={isDeleting}
-                        style={({ pressed }) => [
-                            styles.downloadButton,
-                            {
-                                backgroundColor: pressed ? colors.cardPressed : colors.card,
-                                borderColor: colors.border,
-                                borderWidth: 1,
-                            },
-                        ]}
-                    >
-                        {isDeleting ? (
-                            <ActivityIndicator size="small" color={colors.destructive} />
-                        ) : (
-                            <IconTrash color={colors.destructive} size={15} />
-                        )}
-                    </Pressable>
-                )}
-
                 {isCode ? (
                     <View
                         style={[
@@ -317,11 +288,8 @@ const TopicAccordion = ({
     upvotedIds,
     pinnedIds,
     currentUserId,
-    isAdmin,
-    deletingId,
     onToggleUpvote,
     onTogglePin,
-    onDelete,
 }: {
     topicFolder: TopicFolder;
     categoryName: string;
@@ -334,11 +302,8 @@ const TopicAccordion = ({
     upvotedIds: Set<string>;
     pinnedIds: Set<string>;
     currentUserId: string | null;
-    isAdmin: boolean;
-    deletingId: string | null;
     onToggleUpvote: (file: NoteMaterialItem) => void;
     onTogglePin: (file: NoteMaterialItem) => void;
-    onDelete: (file: NoteMaterialItem) => void;
 }) => {
     const topicKey = `${categoryName}-${topicFolder.topic}`;
     const isTopicOpen = expandedTopic === topicKey;
@@ -462,11 +427,8 @@ const TopicAccordion = ({
                         isUpvoted={upvotedIds.has(file.id)}
                         isPinned={pinnedIds.has(file.id)}
                         isOwnNote={Boolean(currentUserId && file.userId === currentUserId)}
-                        canDelete={Boolean(currentUserId && (file.userId === currentUserId || isAdmin))}
-                        isDeleting={deletingId === file.id}
                         onToggleUpvote={onToggleUpvote}
                         onTogglePin={onTogglePin}
-                        onDelete={onDelete}
                     />
                 ))}
             </Animated.View>
@@ -479,13 +441,12 @@ const SubjectScreen = () => {
     const params = useLocalSearchParams();
     const subjectId = Array.isArray(params.subject) ? params.subject[0] : params.subject;
     const { colors, activeTheme } = useAppTheme();
-    const { session, profile, canUpload, refreshProfile } = useAuth();
+    const { session, canUpload } = useAuth();
     const headerHeight = useHeaderHeight();
 
     const [subjectData, setSubjectData] = useState<SubjectMaterialsData | null>(null);
     const [upvotedIds, setUpvotedIds] = useState<Set<string>>(new Set());
     const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
-    const [deletingId, setDeletingId] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
@@ -542,25 +503,6 @@ const SubjectScreen = () => {
                             : f
                     ),
                 }));
-            }
-            return { ...prev, examTypes: nextExamTypes };
-        });
-    };
-
-    const removeFileLocally = (submissionId: string) => {
-        setSubjectData((prev) => {
-            if (!prev) return prev;
-            const nextExamTypes: Record<string, TopicFolder[]> = {};
-            for (const [exam, folders] of Object.entries(prev.examTypes)) {
-                const updatedFolders = folders
-                    .map((folder) => ({
-                        ...folder,
-                        files: folder.files.filter((f) => f.id !== submissionId),
-                    }))
-                    .filter((folder) => folder.files.length > 0);
-                if (updatedFolders.length > 0) {
-                    nextExamTypes[exam] = updatedFolders;
-                }
             }
             return { ...prev, examTypes: nextExamTypes };
         });
@@ -629,38 +571,6 @@ const SubjectScreen = () => {
         }
     };
 
-    const handleDelete = (file: NoteMaterialItem) => {
-        if (!session?.access_token) return;
-        Alert.alert(
-            'Delete Submission',
-            `Are you sure you want to delete "${file.title}"? This cannot be undone.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        setDeletingId(file.id);
-                        try {
-                            await deleteSubmission({
-                                submissionId: file.id,
-                                fileType: file.fileType,
-                                r2Key: file.r2Key,
-                                accessToken: session.access_token,
-                            });
-                            removeFileLocally(file.id);
-                            refreshProfile();
-                        } catch (err: any) {
-                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
-                        } finally {
-                            setDeletingId(null);
-                        }
-                    },
-                },
-            ]
-        );
-    };
-
     const toggleTopic = (topicKey: string) => {
         setExpandedTopic(expandedTopic === topicKey ? null : topicKey);
     };
@@ -668,7 +578,6 @@ const SubjectScreen = () => {
     const capitalize = (str: string) => str.charAt(0).toUpperCase() + str.slice(1);
     const examEntries = subjectData ? Object.entries(subjectData.examTypes) : [];
     const currentUserId = session?.user?.id ?? null;
-    const isAdmin = profile?.role === 'admin';
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -719,11 +628,8 @@ const SubjectScreen = () => {
                                                 upvotedIds={upvotedIds}
                                                 pinnedIds={pinnedIds}
                                                 currentUserId={currentUserId}
-                                                isAdmin={isAdmin}
-                                                deletingId={deletingId}
                                                 onToggleUpvote={handleToggleUpvote}
                                                 onTogglePin={handleTogglePin}
-                                                onDelete={handleDelete}
                                             />
                                         ))}
                                     </View>

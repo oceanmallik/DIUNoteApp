@@ -9,7 +9,6 @@ import {
     Text,
     RefreshControl,
     Alert,
-    ActivityIndicator,
     Platform,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -22,7 +21,6 @@ import {
     IconDownload,
     IconCheck,
     IconArrowBigUp,
-    IconTrash,
 } from '@tabler/icons-react-native';
 
 import Header, { useHeaderHeight } from '../../appDesign/header';
@@ -32,7 +30,6 @@ import { useAppTheme } from '../../logic/ThemeProvider';
 import { BentoLoader } from '../../appDesign/loader';
 import { OfflineManager } from '../../logic/OfflineManager';
 import {
-    deleteSubmission,
     fetchAllSubmissions,
     fetchUserPinnedIds,
     fetchUserUpvotes,
@@ -63,11 +60,8 @@ const SearchFileItem = ({
     isUpvoted,
     isPinned,
     isOwnNote,
-    canDelete,
-    isDeleting,
     onToggleUpvote,
     onTogglePin,
-    onDelete,
 }) => {
     const isCode = isCodeFileType(item.fileType);
     const [isDownloaded, setIsDownloaded] = useState(false);
@@ -227,27 +221,6 @@ const SearchFileItem = ({
                     </Pressable>
                 )}
 
-                {canDelete && (
-                    <Pressable
-                        onPress={() => onDelete(item)}
-                        disabled={isDeleting}
-                        style={({ pressed }) => [
-                            styles.downloadButton,
-                            {
-                                backgroundColor: pressed ? colors.cardPressed : colors.background,
-                                borderColor: colors.border,
-                                borderWidth: 1,
-                            },
-                        ]}
-                    >
-                        {isDeleting ? (
-                            <ActivityIndicator size="small" color={colors.destructive} />
-                        ) : (
-                            <IconTrash color={colors.destructive} size={15} />
-                        )}
-                    </Pressable>
-                )}
-
                 {isCode ? (
                     <View style={[styles.codeBadge, { borderColor: colors.pillBorder }]}>
                         <Text style={[styles.codeBadgeText, { color: colors.textSecondary }]}>{typeLabel}</Text>
@@ -292,7 +265,7 @@ const SearchFileItem = ({
 
 export default function Search() {
     const { colors, activeTheme } = useAppTheme();
-    const { session, profile, refreshProfile } = useAuth();
+    const { session } = useAuth();
     const headerHeight = useHeaderHeight();
     const router = useRouter();
 
@@ -302,7 +275,6 @@ export default function Search() {
     const [filteredFiles, setFilteredFiles] = useState([]);
     const [upvotedIds, setUpvotedIds] = useState(new Set());
     const [pinnedIds, setPinnedIds] = useState(new Set());
-    const [deletingId, setDeletingId] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -449,40 +421,7 @@ export default function Search() {
         }
     };
 
-    const handleDelete = (item) => {
-        if (!session?.access_token) return;
-        Alert.alert(
-            'Delete Submission',
-            `Are you sure you want to delete "${item.title}"? This cannot be undone.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        setDeletingId(item.id);
-                        try {
-                            await deleteSubmission({
-                                submissionId: item.id,
-                                fileType: item.fileType,
-                                r2Key: item.r2Key,
-                                accessToken: session.access_token,
-                            });
-                            setAllFiles((prev) => prev.filter((f) => f.id !== item.id));
-                            refreshProfile();
-                        } catch (err) {
-                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
-                        } finally {
-                            setDeletingId(null);
-                        }
-                    },
-                },
-            ]
-        );
-    };
-
     const currentUserId = session?.user?.id ?? null;
-    const isAdmin = profile?.role === 'admin';
 
     const renderItem = ({ item }) => (
         <SearchFileItem
@@ -491,12 +430,10 @@ export default function Search() {
             activeTheme={activeTheme}
             router={router}
             isUpvoted={upvotedIds.has(item.id)}
+            isPinned={pinnedIds.has(item.id)}
             isOwnNote={Boolean(currentUserId && item.userId === currentUserId)}
-            canDelete={Boolean(currentUserId && (item.userId === currentUserId || isAdmin))}
-            isDeleting={deletingId === item.id}
             onToggleUpvote={handleToggleUpvote}
             onTogglePin={handleTogglePin}
-            onDelete={handleDelete}
         />
     );
 

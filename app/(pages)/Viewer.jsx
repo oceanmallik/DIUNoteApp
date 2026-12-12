@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp, IconTrash } from '@tabler/icons-react-native';
+import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp } from '@tabler/icons-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useRef, useState, useEffect } from 'react';
@@ -10,7 +10,6 @@ import { useAppTheme } from '../../logic/ThemeProvider';
 import { TopBarPattern } from '../../appDesign/headerPattern';
 import { OfflineManager } from '../../logic/OfflineManager';
 import {
-    deleteSubmission,
     fetchUserPinnedIds,
     fetchUserUpvotes,
     getSubmissionById,
@@ -29,13 +28,12 @@ const PdfViewer = () => {
     const submissionId = Array.isArray(params.submissionId) ? params.submissionId[0] : params.submissionId;
     const router = useRouter();
     const { colors } = useAppTheme();
-    const { session, profile, refreshProfile } = useAuth();
+    const { session } = useAuth();
     const insets = useSafeAreaInsets();
 
     const [submission, setSubmission] = useState(null);
     const [isUpvoted, setIsUpvoted] = useState(false);
     const [isPinned, setIsPinned] = useState(false);
-    const [isDeleting, setIsDeleting] = useState(false);
 
     const [localUri, setLocalUri] = useState(null);
     const [isCheckingLocal, setIsCheckingLocal] = useState(true);
@@ -132,11 +130,6 @@ const PdfViewer = () => {
     const isOwnNote = Boolean(
         submission && session?.user?.id && submission.user_id === session.user.id
     );
-    const canDelete = Boolean(
-        submission &&
-            session?.user?.id &&
-            (submission.user_id === session.user.id || profile?.role === 'admin')
-    );
 
     const handleToggleUpvote = async () => {
         if (!submission) return;
@@ -179,38 +172,6 @@ const PdfViewer = () => {
             setIsPinned(wasPinned);
             Alert.alert('Pin Failed', err?.message || 'Could not update pinned note.');
         }
-    };
-
-    const handleDelete = () => {
-        if (!submission || !session?.access_token) return;
-        Alert.alert(
-            'Delete Submission',
-            `Are you sure you want to delete "${submission.title}"? This cannot be undone.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        setIsDeleting(true);
-                        try {
-                            await deleteSubmission({
-                                submissionId: submission.id,
-                                fileType: submission.file_type,
-                                r2Key: submission.r2_key,
-                                accessToken: session.access_token,
-                            });
-                            refreshProfile();
-                            router.back();
-                        } catch (err) {
-                            Alert.alert('Delete Failed', err?.message || 'Could not delete submission.');
-                        } finally {
-                            setIsDeleting(false);
-                        }
-                    },
-                },
-            ]
-        );
     };
 
     useEffect(() => {
@@ -356,25 +317,6 @@ const PdfViewer = () => {
                             >
                                 {submission.upvotes_count ?? 0}
                             </Text>
-                        </Pressable>
-                    )}
-                    {canDelete && (
-                        <Pressable
-                            onPress={handleDelete}
-                            disabled={isDeleting}
-                            style={{
-                                padding: 7,
-                                borderRadius: 6,
-                                backgroundColor: colors.card,
-                                borderWidth: 1,
-                                borderColor: colors.border,
-                            }}
-                        >
-                            {isDeleting ? (
-                                <ActivityIndicator size="small" color={colors.destructive} />
-                            ) : (
-                                <IconTrash color={colors.destructive} size={16} />
-                            )}
                         </Pressable>
                     )}
                     <Pressable 

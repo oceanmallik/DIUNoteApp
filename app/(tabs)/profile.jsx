@@ -1,11 +1,13 @@
 import {
     IconCalendarStats,
     IconClock,
+    IconFileText,
     IconHeart,
     IconInfoCircle,
     IconLogout,
     IconShieldLock,
     IconTrophy,
+    IconUpload,
     IconUser,
 } from '@tabler/icons-react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -389,6 +391,41 @@ export default function ProfileTab() {
                 </View>
 
                 <View style={styles.actionsContainer}>
+                    <Pressable
+                        onPress={() => router.push('/MyNotes')}
+                        style={({ pressed }) => [
+                            styles.actionButton,
+                            {
+                                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                                borderColor: colors.border,
+                                marginBottom: 10,
+                            },
+                        ]}
+                    >
+                        <IconFileText size={18} color={colors.activeIcon} />
+                        <Text style={[styles.actionText, { color: colors.textPrimary }]}>
+                            View My Notes
+                        </Text>
+                    </Pressable>
+
+                    <Pressable
+                        onPress={() => router.push('/Submit')}
+                        style={({ pressed }) => [
+                            styles.actionButton,
+                            {
+                                backgroundColor: colors.accent,
+                                borderColor: colors.accent,
+                                opacity: pressed ? 0.85 : 1,
+                                marginBottom: 10,
+                            },
+                        ]}
+                    >
+                        <IconUpload size={18} color={colors.accentText} />
+                        <Text style={[styles.actionText, { color: colors.accentText }]}>
+                            Upload Note
+                        </Text>
+                    </Pressable>
+
                     <Pressable
                         onPress={() => setLogoutModalVisible(true)}
                         style={({ pressed }) => [

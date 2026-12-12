@@ -11,6 +11,7 @@ export default function PagesLayout() {
       <Stack.Screen name="[subject]" />
       <Stack.Screen name="Viewer" />
       <Stack.Screen name="CodeViewer" />
+      <Stack.Screen name="MyNotes" />
       <Stack.Screen name="Submit" />
       <Stack.Screen name="browser" />
     </Stack>
