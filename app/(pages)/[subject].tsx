@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
     IconAlertCircle,
     IconArrowBigUp,
-    IconCheck,
     IconChevronRight,
     IconDownload,
     IconFileCode,
@@ -258,15 +257,17 @@ const FileItem = ({
                         {isDownloaded && !isDownloading && (
                             <View
                                 style={[
-                                    styles.downloadButton,
+                                    styles.downloadedPill,
                                     {
-                                        backgroundColor: colors.card,
-                                        borderColor: colors.border,
-                                        borderWidth: 1,
+                                        backgroundColor: 'rgba(62, 207, 142, 0.14)',
+                                        borderColor: colors.accent,
                                     },
                                 ]}
                             >
-                                <IconCheck color={colors.activeIcon} size={16} />
+                                <Ionicons name="cloud-done" size={14} color={colors.activeIcon} />
+                                <Text style={[styles.downloadedText, { color: colors.activeIcon }]}>
+                                    Saved
+                                </Text>
                             </View>
                         )}
                     </>
@@ -778,6 +779,20 @@ const styles = StyleSheet.create({
     downloadButton: {
         padding: 7,
         borderRadius: 6,
+    },
+    downloadedPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+    },
+    downloadedText: {
+        fontSize: 11,
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
     },
     codeBadge: {
         paddingHorizontal: 6,

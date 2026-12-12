@@ -19,7 +19,6 @@ import {
     IconFileCode,
     IconSchool,
     IconDownload,
-    IconCheck,
     IconArrowBigUp,
 } from '@tabler/icons-react-native';
 
@@ -245,15 +244,17 @@ const SearchFileItem = ({
                         {isDownloaded && !isDownloading && (
                             <View
                                 style={[
-                                    styles.downloadButton,
+                                    styles.downloadedPill,
                                     {
-                                        backgroundColor: colors.background,
-                                        borderColor: colors.border,
-                                        borderWidth: 1,
+                                        backgroundColor: 'rgba(62, 207, 142, 0.14)',
+                                        borderColor: colors.accent,
                                     },
                                 ]}
                             >
-                                <IconCheck color={colors.activeIcon} size={16} />
+                                <Ionicons name="cloud-done" size={14} color={colors.activeIcon} />
+                                <Text style={[styles.downloadedText, { color: colors.activeIcon }]}>
+                                    Saved
+                                </Text>
                             </View>
                         )}
                     </>
@@ -659,6 +660,20 @@ const styles = StyleSheet.create({
         borderRadius: 6,
         justifyContent: 'center',
         alignItems: 'center',
+    },
+    downloadedPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+    },
+    downloadedText: {
+        fontSize: 11,
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
     },
     codeBadge: {
         paddingHorizontal: 6,
