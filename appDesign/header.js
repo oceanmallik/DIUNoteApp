@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconArrowLeft } from '@tabler/icons-react-native';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '../logic/ThemeProvider';
+import { TopBarPattern } from './headerPattern';
 
 export const fonts = {
   bold: "SpaceGrotesk-Bold",
@@ -38,6 +39,7 @@ export default function Header({ title, showBack = false, rightComponent = null,
         },
       ]}
     >
+      <TopBarPattern />
       <View style={styles.contentContainer}>
         {showBack ? (
           <Pressable onPress={() => router.back()} style={styles.leftContainer}>
@@ -68,6 +70,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
     width: '100%',
     borderBottomWidth: 1,
+    overflow: 'hidden',
   },
   contentContainer: {
     flex: 1,

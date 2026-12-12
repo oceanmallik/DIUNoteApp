@@ -30,6 +30,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SpInAppUpdates, { IAUUpdateKind } from 'sp-react-native-in-app-updates';
 import FocusTimer from '../../appDesign/focusTimer.js';
+import { TopBarPattern } from '../../appDesign/headerPattern';
 import { Tree } from '../../appDesign/texts.js';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
@@ -231,6 +232,7 @@ const App = () => {
               },
             ]}
           >
+            <TopBarPattern />
             <View style={[styles.logoWrapper, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
               <Image source={appLogo} style={styles.logo} />
             </View>
@@ -482,6 +484,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 6,
     borderWidth: 1,
+    overflow: 'hidden',
   },
   logoWrapper: {
     borderRadius: 6,

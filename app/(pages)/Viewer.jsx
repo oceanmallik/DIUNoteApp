@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, Text, View }
 import Pdf from 'react-native-pdf';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
+import { TopBarPattern } from '../../appDesign/headerPattern';
 import { OfflineManager } from '../../logic/OfflineManager';
 import {
     deleteSubmission,
@@ -299,6 +300,7 @@ const PdfViewer = () => {
                 styles.customHeader, 
                 { backgroundColor: colors.surfaceElevated, borderBottomColor: colors.border, marginTop: headerMarginTop, paddingTop: Math.max(insets.top + 8, 16) }
             ]}>
+                <TopBarPattern />
                 <Pressable onPress={() => router.back()} style={styles.backButton}>
                     <IconArrowLeft color={colors.textPrimary} size={22} />
                 </Pressable>
@@ -494,6 +496,7 @@ const styles = StyleSheet.create({
         paddingBottom: 10,
         paddingHorizontal: 16,
         borderBottomWidth: 1,
+        overflow: 'hidden',
     },
     backButton: {
         marginRight: 16,
