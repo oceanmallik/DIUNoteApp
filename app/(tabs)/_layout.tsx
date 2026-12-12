@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurView } from 'expo-blur';
 import { withLayoutContext } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
@@ -105,7 +106,21 @@ export default function TabLayout() {
           ),
         }}
       />
-
+      <MaterialTopTabs.Screen
+        name="leaderboard"
+        options={{
+          title: 'Leaderboard',
+          tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => (
+            <AnimatedTabIcon
+              focused={focused}
+              IconComponent={Ionicons}
+              name={focused ? 'trophy' : 'trophy-outline'}
+              color={color}
+              size={22}
+            />
+          ),
+        }}
+      />
       <MaterialTopTabs.Screen
         name="profile"
         options={{

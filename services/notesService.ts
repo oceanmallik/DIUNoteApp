@@ -715,3 +715,69 @@ export async function togglePinNote(
   if (error) throw new Error(error.message);
   return true;
 }
+
+export interface MonthlyLeaderboardEntry {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  monthly_points: number;
+  uploads_count: number;
+  upvotes_count: number;
+}
+
+export interface AllTimeLeaderboardEntry {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  all_time_points: number;
+  uploads_count: number;
+}
+
+/**
+ * Fetch the monthly contributor leaderboard via Supabase RPC.
+ */
+export async function fetchMonthlyLeaderboard(limit = 25): Promise<MonthlyLeaderboardEntry[]> {
+  const { data, error } = await supabase.rpc('get_monthly_leaderboard', {
+    limit_count: limit,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = Array.isArray(data) ? data : [];
+  return rows.map((row: Record<string, unknown>) => ({
+    id: String(row.id ?? ''),
+    full_name: typeof row.full_name === 'string' ? row.full_name : null,
+    avatar_url: typeof row.avatar_url === 'string' ? row.avatar_url : null,
+    role: typeof row.role === 'string' ? row.role : null,
+    monthly_points: Number(row.monthly_points ?? 0),
+    uploads_count: Number(row.uploads_count ?? 0),
+    upvotes_count: Number(row.upvotes_count ?? 0),
+  }));
+}
+
+/**
+ * Fetch the all-time contributor leaderboard via Supabase RPC.
+ */
+export async function fetchAllTimeLeaderboard(limit = 25): Promise<AllTimeLeaderboardEntry[]> {
+  const { data, error } = await supabase.rpc('get_all_time_leaderboard', {
+    limit_count: limit,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = Array.isArray(data) ? data : [];
+  return rows.map((row: Record<string, unknown>) => ({
+    id: String(row.id ?? ''),
+    full_name: typeof row.full_name === 'string' ? row.full_name : null,
+    avatar_url: typeof row.avatar_url === 'string' ? row.avatar_url : null,
+    role: typeof row.role === 'string' ? row.role : null,
+    all_time_points: Number(row.all_time_points ?? 0),
+    uploads_count: Number(row.uploads_count ?? 0),
+  }));
+}
