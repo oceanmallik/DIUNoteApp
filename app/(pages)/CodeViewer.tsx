@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {
     IconAlertCircle,
@@ -6,6 +5,8 @@ import {
     IconCheck,
     IconCopy,
     IconFileCode,
+    IconPin,
+    IconPinFilled,
     IconShare,
 } from '@tabler/icons-react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -384,11 +385,11 @@ export default function CodeViewer() {
                                 },
                             ]}
                         >
-                            <Ionicons
-                                name={isPinned ? 'pin' : 'pin-outline'}
-                                size={18}
-                                color={isPinned ? colors.activeIcon : colors.textPrimary}
-                            />
+                            {isPinned ? (
+                                <IconPinFilled size={18} color={colors.activeIcon} />
+                            ) : (
+                                <IconPin size={18} color={colors.textPrimary} />
+                            )}
                         </Pressable>
                     ) : null
                 }

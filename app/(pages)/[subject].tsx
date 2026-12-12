@@ -8,6 +8,8 @@ import {
     IconFileText,
     IconFolder,
     IconFolderOpen,
+    IconPin,
+    IconPinFilled,
     IconUpload,
 } from '@tabler/icons-react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -191,11 +193,11 @@ const FileItem = ({
                         },
                     ]}
                 >
-                    <Ionicons
-                        name={isPinned ? 'pin' : 'pin-outline'}
-                        size={15}
-                        color={isPinned ? colors.activeIcon : colors.textSecondary}
-                    />
+                    {isPinned ? (
+                        <IconPinFilled size={15} color={colors.activeIcon} />
+                    ) : (
+                        <IconPin size={15} color={colors.textSecondary} />
+                    )}
                 </Pressable>
 
                 {!isOwnNote && (

@@ -1,6 +1,5 @@
 import appLogo from "@/assets/images/android-icon-foreground.png";
 
-import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   IconClock,
   IconDownload,
@@ -8,6 +7,7 @@ import {
   IconFileText,
   IconMoon,
   IconPin,
+  IconPinFilled,
   IconSun,
   IconUser,
 } from '@tabler/icons-react-native';
@@ -400,7 +400,7 @@ const App = () => {
                             },
                           ]}
                         >
-                          <Ionicons name="pin" size={15} color={colors.activeIcon} />
+                          <IconPinFilled size={15} color={colors.activeIcon} />
                         </Pressable>
                       </Pressable>
                     );

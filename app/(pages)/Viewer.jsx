@@ -1,5 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp } from '@tabler/icons-react-native';
+import { IconArrowLeft, IconX, IconBrandGoogle, IconArrowBigUp, IconPin, IconPinFilled } from '@tabler/icons-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useRef, useState, useEffect } from 'react';
@@ -280,11 +279,11 @@ const PdfViewer = () => {
                                 borderColor: colors.border,
                             }}
                         >
-                            <Ionicons
-                                name={isPinned ? 'pin' : 'pin-outline'}
-                                size={16}
-                                color={isPinned ? colors.activeIcon : colors.textSecondary}
-                            />
+                            {isPinned ? (
+                                <IconPinFilled size={16} color={colors.activeIcon} />
+                            ) : (
+                                <IconPin size={16} color={colors.textSecondary} />
+                            )}
                         </Pressable>
                     )}
                     {submission && !isOwnNote && (

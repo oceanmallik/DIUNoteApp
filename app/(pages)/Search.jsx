@@ -20,6 +20,8 @@ import {
     IconSchool,
     IconDownload,
     IconArrowBigUp,
+    IconPin,
+    IconPinFilled,
 } from '@tabler/icons-react-native';
 
 import Header, { useHeaderHeight } from '../../appDesign/header';
@@ -185,11 +187,11 @@ const SearchFileItem = ({
                         },
                     ]}
                 >
-                    <Ionicons
-                        name={isPinned ? 'pin' : 'pin-outline'}
-                        size={15}
-                        color={isPinned ? colors.activeIcon : colors.textSecondary}
-                    />
+                    {isPinned ? (
+                        <IconPinFilled size={15} color={colors.activeIcon} />
+                    ) : (
+                        <IconPin size={15} color={colors.textSecondary} />
+                    )}
                 </Pressable>
 
                 {!isOwnNote && (
