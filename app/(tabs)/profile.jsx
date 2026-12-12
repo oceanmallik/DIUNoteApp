@@ -87,24 +87,17 @@ export default function ProfileTab() {
                 <Text style={[styles.actionText, { color: colors.textPrimary }]}>Support Us</Text>
             </Pressable>
 
-            <Pressable
+            <Text
                 onPress={() => router.push('/About')}
-                style={({ pressed }) => [
-                    styles.actionButton,
-                    {
-                        backgroundColor: pressed ? colors.cardPressed : colors.card,
-                        borderColor: colors.border,
-                    },
-                ]}
+                style={[styles.footerLinkText, { color: colors.accent }]}
             >
-                <IconInfoCircle size={18} color={colors.textPrimary} />
-                <Text style={[styles.actionText, { color: colors.textPrimary }]}>About Us</Text>
-            </Pressable>
+                About Us
+            </Text>
 
             <Leaf
                 title="View our"
                 linkURL="https://diunotesbuddy.live/privacy/privacy.html"
-                style={{ marginTop: 14, marginBottom: 4 }}
+                style={{ marginTop: 4, marginBottom: 4 }}
             />
         </View>
     );
@@ -651,6 +644,14 @@ const styles = StyleSheet.create({
     },
     footerLinks: {
         marginTop: 10,
+    },
+    footerLinkText: {
+        fontFamily: 'SpaceGrotesk-Regular',
+        fontSize: 13,
+        textAlign: 'center',
+        marginHorizontal: 16,
+        marginTop: 14,
+        marginVertical: 6,
     },
     actionButton: {
         flexDirection: 'row',
