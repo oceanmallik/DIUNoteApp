@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
+import appConfig from '../../app.json';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
 const MONO_FONT = Platform.select({
@@ -63,7 +64,7 @@ export default function AboutUs() {
   const { colors } = useAppTheme();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  const appVersion = Constants.expoConfig?.version ?? '2.0.0';
+  const appVersion = appConfig?.expo?.version ?? Constants.expoConfig?.version;
 
   const tapCountRef = useRef(0);
   const lastTapRef = useRef(0);
