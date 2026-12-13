@@ -352,7 +352,8 @@ export default function SupportScreen() {
             refreshing={refreshing && !loading}
             onRefresh={() => loadDonations(true)}
             tintColor={colors.accent}
-            colors={['#3ecf8e']}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.card}
             progressViewOffset={headerHeight}
           />
         }

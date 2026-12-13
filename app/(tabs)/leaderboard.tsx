@@ -447,7 +447,8 @@ export default function LeaderboardScreen() {
             refreshing={refreshing}
             onRefresh={() => loadLeaderboards(true)}
             tintColor={colors.accent}
-            colors={['#3ecf8e']}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.card}
             progressViewOffset={headerHeight}
           />
         }

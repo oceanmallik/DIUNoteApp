@@ -364,6 +364,7 @@ export default function MyNotesScreen() {
             onRefresh={() => loadMyNotes(true)}
             tintColor={colors.accent}
             colors={[colors.accent]}
+            progressBackgroundColor={colors.card}
             progressViewOffset={headerHeight}
           />
         }
