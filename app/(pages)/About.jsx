@@ -1,9 +1,8 @@
 import {
+  IconArrowLeft,
   IconArrowUpRight,
   IconBrandGithub,
   IconHeart,
-  IconMail,
-  IconWorld,
 } from '@tabler/icons-react-native';
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
@@ -20,8 +19,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import appConfig from '../../app.json';
+import { TopBarPattern } from '../../appDesign/headerPattern';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
 const MONO_FONT = Platform.select({
@@ -30,45 +29,233 @@ const MONO_FONT = Platform.select({
   default: 'monospace',
 });
 
-const PROFILE_ROWS = [
-  { label: 'Role', value: 'App, Web & Backend' },
-  { label: 'Department', value: 'Software Engineering' },
-];
-
-const CONTACT_LINKS = [
-  {
-    label: 'GitHub',
-    detail: 'github.com/oceanmallik',
-    url: 'https://github.com/oceanmallik',
-    Icon: IconBrandGithub,
-  },
-  {
-    label: 'Website',
-    detail: 'oceanmallik.com',
-    url: 'https://oceanmallik.com/',
-    Icon: IconWorld,
-  },
-  {
-    label: 'Email',
-    detail: 'oceanmallik@oceanmallik.com',
-    url: 'mailto:oceanmallik@oceanmallik.com',
-    Icon: IconMail,
-  },
-];
+const PRIVACY_URL = 'https://diunotesbuddy.live/privacy/privacy.html';
+const GITHUB_URL = 'https://github.com/oceanmallik';
+const GITHUB_HANDLE = 'github.com/oceanmallik';
+const DEVELOPER_AVATAR_URL = 'https://github.com/oceanmallik.png';
 
 const SECRET_TAP_THRESHOLD = 7;
 const SECRET_TAP_WINDOW_MS = 1500;
 
-export default function AboutUs() {
+const THANKS = ['Hasibul Hasan Hasib', 'Dhrubo Mitra'];
+
+function AboutHeader({ colors, insets, onBack }) {
+  return (
+    <View
+      style={[
+        styles.header,
+        {
+          height: 56 + insets.top,
+          paddingTop: insets.top,
+          backgroundColor: colors.surfaceElevated,
+          borderBottomColor: colors.border,
+        },
+      ]}
+    >
+      <TopBarPattern />
+      <View style={styles.headerInner}>
+        <Pressable
+          onPress={onBack}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={({ pressed }) => [
+            styles.backButton,
+            { opacity: pressed ? 0.65 : 1 },
+          ]}
+        >
+          <IconArrowLeft size={22} color={colors.textPrimary} />
+        </Pressable>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+          About
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function AppIdentity({ appName, appVersion, colors, onSecretTap }) {
+  return (
+    <View style={styles.identitySection}>
+      <Pressable
+        onPress={onSecretTap}
+        hitSlop={8}
+        style={({ pressed }) => [
+          styles.appIconFrame,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            opacity: pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <Image
+          source={require('../../assets/images/icon.png')}
+          style={styles.appIcon}
+          resizeMode="cover"
+        />
+      </Pressable>
+      <Text style={[styles.appName, { color: colors.textPrimary }]}>{appName}</Text>
+      <Text style={[styles.appVersion, { color: colors.textSecondary }]}>
+        Version {appVersion}
+      </Text>
+    </View>
+  );
+}
+
+function DeveloperCard({ colors, onSecretTap, unlockHintActive, onOpenGithub }) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  return (
+    <View
+      style={[
+        styles.card,
+        styles.developerCardWrap,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <View style={styles.developerTopRow}>
+        <Pressable
+          onPress={onSecretTap}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.developerAvatar,
+            {
+              borderWidth: 1,
+              borderColor: unlockHintActive ? colors.accent : colors.border,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          {avatarFailed ? (
+            <Text style={[styles.developerInitial, { color: colors.accent }]}>O</Text>
+          ) : (
+            <Image
+              source={{ uri: DEVELOPER_AVATAR_URL }}
+              style={styles.developerAvatarImage}
+              resizeMode="cover"
+              onError={() => setAvatarFailed(true)}
+            />
+          )}
+        </Pressable>
+
+        <View style={styles.developerTextWrap}>
+          <Text style={[styles.developerLabel, { color: colors.textSecondary }]}>
+            Designed and built by
+          </Text>
+          <Text style={[styles.developerName, { color: colors.textPrimary }]}>
+            Ocean Mallik
+          </Text>
+        </View>
+      </View>
+
+      <Pressable
+        onPress={onOpenGithub}
+        style={({ pressed }) => [
+          styles.githubRow,
+          {
+            borderTopColor: colors.border,
+            backgroundColor: pressed ? colors.cardPressed : 'transparent',
+          },
+        ]}
+      >
+        <IconBrandGithub size={16} color={colors.textPrimary} />
+        <Text style={[styles.githubText, { color: colors.textSecondary }]} numberOfLines={1}>
+          {GITHUB_HANDLE}
+        </Text>
+        <IconArrowUpRight size={15} color={colors.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
+
+function ThanksSection({ names, colors }) {
+  return (
+    <View
+      style={[
+        styles.card,
+        styles.thanksCard,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <View style={styles.thanksHeader}>
+        <IconHeart size={16} color={colors.accent} />
+        <Text style={[styles.thanksTitle, { color: colors.textPrimary }]}>
+          With thanks
+        </Text>
+      </View>
+
+      <Text style={[styles.thanksIntro, { color: colors.textSecondary }]}>
+        Every app is built with help you don&apos;t always see. These are the people who made this one possible, and I&apos;m grateful to each of them.
+      </Text>
+
+      <View style={styles.chipsWrap}>
+        {names.map((name, index) => (
+          <View
+            key={`${name}-${index}`}
+            style={[
+              styles.chip,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={[styles.chipDot, { backgroundColor: colors.accent }]} />
+            <Text style={[styles.chipText, { color: colors.textPrimary }]} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <Text style={[styles.thanksClosing, { color: colors.textSecondary }]}>
+        And to everyone not named here: thank you. You&apos;re part of this too.
+      </Text>
+    </View>
+  );
+}
+
+function AboutFooter({ colors, onOpenPrivacy }) {
+  return (
+    <View style={styles.footerWrap}>
+      <View style={[styles.footer, { borderTopColor: colors.border }]}>
+        <Pressable
+          onPress={onOpenPrivacy}
+          hitSlop={8}
+          style={({ pressed }) => [{ opacity: pressed ? 0.65 : 1 }]}
+        >
+          <Text style={[styles.footerLink, { color: colors.accent }]}>
+            Privacy Policy
+          </Text>
+        </Pressable>
+        <Text style={[styles.footerCopyright, { color: colors.textSecondary }]}>
+          © 2026 DIU NOTE
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+export default function AboutScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  const appVersion = appConfig?.expo?.version ?? Constants.expoConfig?.version;
 
   const tapCountRef = useRef(0);
   const lastTapRef = useRef(0);
   const [unlockHintActive, setUnlockHintActive] = useState(false);
+
+  const headerHeight = 56 + insets.top;
+  const appName = appConfig?.expo?.name ?? Constants.expoConfig?.name ?? 'DIU Notes';
+  const appVersion =
+    appConfig?.expo?.version ?? Constants.expoConfig?.version ?? '1.0.0';
 
   const handleSecretTap = () => {
     const now = Date.now();
@@ -99,147 +286,40 @@ export default function AboutUs() {
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: headerHeight + 20, paddingBottom: insets.bottom + 32 },
+          {
+            paddingTop: headerHeight + 24,
+            paddingBottom: Math.max(insets.bottom, 16) + 8,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.identityRow}>
-            <Pressable
-              onPress={handleSecretTap}
-              style={({ pressed }) => [pressed && { opacity: 0.9 }]}
-            >
-              <Image
-                source={{ uri: 'https://github.com/oceanmallik.png' }}
-                style={[styles.avatar, { borderColor: colors.border, backgroundColor: colors.background }]}
-              />
-            </Pressable>
-
-            <View style={styles.identityMeta}>
-              <Text style={[styles.devName, { color: colors.textPrimary }]} numberOfLines={1}>
-                Ocean Mallik
-              </Text>
-              <View style={styles.handleRow}>
-                <Text style={[styles.monoHandle, { color: colors.activeIcon }]}>@oceanmallik</Text>
-                <Text style={[styles.dotSep, { color: colors.textMuted }]}>·</Text>
-                <Text style={[styles.monoId, { color: colors.textSecondary }]}>253-35-087</Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.bioWrap}>
-            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
-              Founder and solo developer of DIU Notes, building a fast, distraction-free study archive for DIU students.
-            </Text>
-          </View>
-        </View>
-
-        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>PROJECT</Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          {PROFILE_ROWS.map((row, idx) => (
-            <View
-              key={row.label}
-              style={[
-                styles.specRow,
-                idx < PROFILE_ROWS.length - 1 && {
-                  borderBottomWidth: 1,
-                  borderBottomColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{row.label}</Text>
-              <Text style={[styles.specValue, { color: colors.textPrimary }]}>{row.value}</Text>
-            </View>
-          ))}
-        </View>
-
-        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>CONNECT</Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          {CONTACT_LINKS.map(({ label, detail, url, Icon }, idx) => (
-            <Pressable
-              key={label}
-              onPress={() => Linking.openURL(url)}
-              style={({ pressed }) => [
-                styles.linkRow,
-                { backgroundColor: pressed ? colors.cardPressed : 'transparent' },
-                idx < CONTACT_LINKS.length - 1 && {
-                  borderBottomWidth: 1,
-                  borderBottomColor: colors.border,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.linkIconWrap,
-                  { backgroundColor: colors.background, borderColor: colors.border },
-                ]}
-              >
-                <Icon size={17} color={colors.textPrimary} />
-              </View>
-
-              <View style={styles.linkTextWrap}>
-                <Text style={[styles.linkTitle, { color: colors.textPrimary }]}>{label}</Text>
-                <Text style={[styles.linkDetail, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {detail}
-                </Text>
-              </View>
-
-              <IconArrowUpRight size={16} color={colors.textMuted} />
-            </Pressable>
-          ))}
-        </View>
-
-        <Pressable
-          onPress={() => router.push('/Support')}
-          style={({ pressed }) => [
-            styles.supportButton,
-            {
-              backgroundColor: colors.accent,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          <IconHeart size={18} color={colors.accentText} />
-          <Text style={[styles.supportButtonText, { color: colors.accentText }]}>
-            Support the App
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={handleSecretTap}
-          hitSlop={10}
-          style={styles.colophonWrap}
-        >
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: unlockHintActive ? colors.accent : colors.textMuted },
-            ]}
+        <View style={styles.mainContent}>
+          <AppIdentity
+            appName={appName}
+            appVersion={appVersion}
+            colors={colors}
+            onSecretTap={handleSecretTap}
           />
-          <Text style={[styles.colophonText, { color: colors.textMuted }]}>
-            v{appVersion} · DIU NOTES
-          </Text>
-        </Pressable>
+          <DeveloperCard
+            colors={colors}
+            onSecretTap={handleSecretTap}
+            unlockHintActive={unlockHintActive}
+            onOpenGithub={() => Linking.openURL(GITHUB_URL)}
+          />
+          <ThanksSection names={THANKS} colors={colors} />
+        </View>
+
+        <AboutFooter
+          colors={colors}
+          onOpenPrivacy={() => Linking.openURL(PRIVACY_URL)}
+        />
       </ScrollView>
 
-      <Header title="About" showBack={true} />
+      <AboutHeader
+        colors={colors}
+        insets={insets}
+        onBack={() => router.back()}
+      />
     </View>
   );
 }
@@ -248,153 +328,195 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    borderBottomWidth: 1,
+    overflow: 'hidden',
+  },
+  headerInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  backButton: {
+    paddingVertical: 6,
+    paddingRight: 4,
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 16,
+  },
+  mainContent: {
+    gap: 16,
+  },
+  identitySection: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  appIconFrame: {
+    width: 72,
+    height: 72,
+    borderRadius: 6,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  appIcon: {
+    width: '100%',
+    height: '100%',
+  },
+  appName: {
+    fontSize: 20,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  appVersion: {
+    fontSize: 12,
+    fontFamily: MONO_FONT,
+    marginTop: 4,
+    textAlign: 'center',
   },
   card: {
     borderRadius: 6,
     borderWidth: 1,
+  },
+  developerCardWrap: {
     overflow: 'hidden',
   },
-  identityRow: {
+  developerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
     gap: 14,
   },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 6,
-    borderWidth: 1,
+  developerAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(62, 207, 142, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  identityMeta: {
-    flex: 1,
+  developerAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
-  devName: {
-    fontSize: 18,
+  developerInitial: {
+    fontSize: 17,
     fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
   },
-  handleRow: {
+  developerTextWrap: {
+    flex: 1,
+  },
+  developerLabel: {
+    fontSize: 12,
+    fontFamily: 'SpaceGrotesk-Regular',
+  },
+  developerName: {
+    fontSize: 16,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  githubRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderTopWidth: 1,
+    gap: 8,
   },
-  monoHandle: {
+  githubText: {
+    flex: 1,
     fontSize: 12,
     fontFamily: MONO_FONT,
+  },
+  thanksCard: {
+    padding: 16,
+  },
+  thanksHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  thanksTitle: {
+    fontSize: 16,
+    fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
   },
-  dotSep: {
-    fontSize: 12,
-    fontFamily: MONO_FONT,
-  },
-  monoId: {
-    fontSize: 12,
-    fontFamily: MONO_FONT,
-  },
-  divider: {
-    height: 1,
-    width: '100%',
-  },
-  bioWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  bioText: {
+  thanksIntro: {
     fontSize: 13,
     fontFamily: 'SpaceGrotesk-Regular',
     lineHeight: 20,
+    marginBottom: 14,
   },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: MONO_FONT,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    marginTop: 22,
-    marginBottom: 8,
-    marginLeft: 2,
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
   },
-  specRow: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    gap: 12,
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 6,
+    borderWidth: 1,
+    gap: 8,
   },
-  specLabel: {
+  chipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  chipText: {
     fontSize: 13,
     fontFamily: 'SpaceGrotesk-Regular',
   },
-  specValue: {
+  thanksClosing: {
+    fontSize: 13,
+    fontFamily: 'SpaceGrotesk-Regular',
+    lineHeight: 19,
+  },
+  footerWrap: {
+    marginTop: 'auto',
+    paddingTop: 24,
+  },
+  footer: {
+    paddingTop: 16,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  footerLink: {
+    fontSize: 13,
+    fontFamily: 'SpaceGrotesk-Regular',
+    fontWeight: '500',
+  },
+  footerCopyright: {
     fontSize: 12,
     fontFamily: MONO_FONT,
-    fontWeight: '600',
-  },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  linkIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 6,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkTextWrap: {
-    flex: 1,
-  },
-  linkTitle: {
-    fontSize: 14,
-    fontFamily: 'SpaceGrotesk-Bold',
-    fontWeight: '600',
-  },
-  linkDetail: {
-    fontSize: 12,
-    fontFamily: MONO_FONT,
-    marginTop: 2,
-  },
-  supportButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 6,
-    marginTop: 22,
-  },
-  supportButtonText: {
-    fontSize: 14,
-    fontFamily: 'SpaceGrotesk-Bold',
-    fontWeight: '600',
-  },
-  colophonWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 28,
-    paddingVertical: 6,
-  },
-  statusDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-  },
-  colophonText: {
-    fontSize: 11,
-    fontFamily: MONO_FONT,
-    letterSpacing: 0.6,
   },
 });
