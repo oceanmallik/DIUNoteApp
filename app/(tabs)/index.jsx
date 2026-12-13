@@ -5,11 +5,13 @@ import {
   IconDownload,
   IconFileCode,
   IconFileText,
+  IconLogout,
   IconMoon,
   IconPin,
   IconPinFilled,
   IconSun,
   IconUser,
+  IconX,
 } from '@tabler/icons-react-native';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,6 +30,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import SpInAppUpdates, { IAUUpdateKind } from 'sp-react-native-in-app-updates';
 import FocusTimer from '../../appDesign/focusTimer.js';
 import { TopBarPattern } from '../../appDesign/headerPattern';
@@ -46,8 +49,29 @@ const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default:
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+const GoogleLogo = () => (
+  <Svg width={18} height={18} viewBox="0 0 24 24">
+    <Path
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      fill="#4285F4"
+    />
+    <Path
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      fill="#34A853"
+    />
+    <Path
+      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+      fill="#FBBC05"
+    />
+    <Path
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      fill="#EA4335"
+    />
+  </Svg>
+);
+
 const App = () => {
-  const { user, session, profile } = useAuth();
+  const { user, session, profile, authLoading, signInWithGoogle, signOut } = useAuth();
   const tabBarHeight = 100;
   const { activeTheme, toggleTheme, colors } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -60,6 +84,7 @@ const App = () => {
   const [loadingPinned, setLoadingPinned] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isTimerOpen, setIsTimerOpen] = useState(false);
+  const [loginModalVisible, setLoginModalVisible] = useState(false);
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updateOptions, setUpdateOptions] = useState(null);
@@ -168,6 +193,38 @@ const App = () => {
         submissionId: item.id,
       },
     });
+  };
+
+  const handleGoogleSignIn = async () => {
+    try {
+      const signedIn = await signInWithGoogle();
+      if (signedIn) {
+        setLoginModalVisible(false);
+      }
+    } catch (err) {
+      Alert.alert('Sign In Failed', err?.message || 'Could not sign in with Google.');
+    }
+  };
+
+  const handleSwitchAccount = async () => {
+    try {
+      await signOut();
+      const signedIn = await signInWithGoogle();
+      if (signedIn) {
+        setLoginModalVisible(false);
+      }
+    } catch (err) {
+      Alert.alert('Account Switch Failed', err?.message || 'Could not switch Google account.');
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setLoginModalVisible(false);
+    } catch (err) {
+      Alert.alert('Sign Out Failed', err?.message || 'Could not sign out.');
+    }
   };
 
   const handleToggleTheme = () => {
@@ -281,7 +338,7 @@ const App = () => {
 
             {/* Account control */}
             <AnimatedPressable
-              onPress={() => router.push('/profile')}
+              onPress={() => setLoginModalVisible(true)}
               onPressIn={() => Animated.spring(avatarScale, { toValue: 0.9, useNativeDriver: true }).start()}
               onPressOut={() => Animated.spring(avatarScale, { toValue: 1, useNativeDriver: true }).start()}
               style={[
@@ -455,6 +512,153 @@ const App = () => {
                   <Text style={[styles.modalButtonText, { color: colors.accentText }]}>Update Now</Text>
                 </Pressable>
               </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={loginModalVisible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setLoginModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View
+              style={[
+                styles.loginModalContent,
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 },
+              ]}
+            >
+              <View style={styles.loginModalHeader}>
+                <Text style={[styles.loginModalTitle, { color: colors.textPrimary }]}>
+                  {user ? 'Account & Logins' : 'Available Logins'}
+                </Text>
+                <Pressable
+                  onPress={() => setLoginModalVisible(false)}
+                  hitSlop={8}
+                  style={[
+                    styles.closeIconBtn,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
+                  <IconX size={16} color={colors.textSecondary} />
+                </Pressable>
+              </View>
+
+              {user ? (
+                <View style={styles.loginSection}>
+                  <View
+                    style={[
+                      styles.signedInBanner,
+                      { backgroundColor: colors.card, borderColor: colors.border },
+                    ]}
+                  >
+                    {renderAvatar()}
+                    <View style={styles.signedInTextWrap}>
+                      <Text style={[styles.signedInName, { color: colors.textPrimary }]} numberOfLines={1}>
+                        {profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || 'DIU Student'}
+                      </Text>
+                      <Text style={[styles.signedInEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {effectiveEmail}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    onPress={handleSwitchAccount}
+                    disabled={authLoading}
+                    style={({ pressed }) => [
+                      styles.googleOptionButton,
+                      {
+                        backgroundColor: colors.accent,
+                        opacity: authLoading || pressed ? 0.85 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.googleLogoBox, { backgroundColor: '#ffffff' }]}>
+                      {authLoading ? (
+                        <ActivityIndicator size="small" color={colors.accentText} />
+                      ) : (
+                        <GoogleLogo />
+                      )}
+                    </View>
+                    <View style={styles.googleOptionTextWrap}>
+                      <Text style={[styles.googleOptionTitle, { color: colors.accentText }]}>
+                        {authLoading ? 'Switching...' : 'Switch Google Account'}
+                      </Text>
+                      <Text style={[styles.googleOptionHint, { color: colors.accentText, opacity: 0.75 }]}>
+                        Choose from available Google logins
+                      </Text>
+                    </View>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleSignOut}
+                    disabled={authLoading}
+                    style={({ pressed }) => [
+                      styles.secondaryModalBtn,
+                      {
+                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <IconLogout size={16} color={colors.destructive} />
+                    <Text style={[styles.secondaryModalBtnText, { color: colors.destructive }]}>
+                      Sign out
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.loginSection}>
+                  <Text style={[styles.loginModalDesc, { color: colors.textSecondary }]}>
+                    Sign in to pin notes, upvote resources, or upload with a @diu.edu.bd account.
+                  </Text>
+
+                  <Pressable
+                    onPress={handleGoogleSignIn}
+                    disabled={authLoading}
+                    style={({ pressed }) => [
+                      styles.googleOptionButton,
+                      {
+                        backgroundColor: colors.accent,
+                        opacity: authLoading || pressed ? 0.85 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.googleLogoBox, { backgroundColor: '#ffffff' }]}>
+                      {authLoading ? (
+                        <ActivityIndicator size="small" color={colors.accentText} />
+                      ) : (
+                        <GoogleLogo />
+                      )}
+                    </View>
+                    <View style={styles.googleOptionTextWrap}>
+                      <Text style={[styles.googleOptionTitle, { color: colors.accentText }]}>
+                        {authLoading ? 'Signing in...' : 'Sign in with Google'}
+                      </Text>
+                      <Text style={[styles.googleOptionHint, { color: colors.accentText, opacity: 0.75 }]}>
+                        Uploading requires @diu.edu.bd
+                      </Text>
+                    </View>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setLoginModalVisible(false)}
+                    style={({ pressed }) => [
+                      styles.secondaryModalBtn,
+                      {
+                        backgroundColor: pressed ? colors.cardPressed : colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryModalBtnText, { color: colors.textPrimary }]}>
+                      Continue as guest
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
         </Modal>
@@ -689,6 +893,102 @@ const styles = StyleSheet.create({
   },
   modalButtonText: {
     fontSize: 14,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  loginModalContent: {
+    width: '100%',
+    borderRadius: 6,
+    padding: 18,
+  },
+  loginModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  loginModalTitle: {
+    fontSize: 17,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  closeIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loginSection: {
+    gap: 10,
+  },
+  loginModalDesc: {
+    fontSize: 13,
+    fontFamily: 'SpaceGrotesk-Regular',
+    lineHeight: 19,
+    marginBottom: 4,
+  },
+  signedInBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  signedInTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  signedInName: {
+    fontSize: 14,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  signedInEmail: {
+    fontSize: 12,
+    fontFamily: 'SpaceGrotesk-Regular',
+  },
+  googleOptionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+  },
+  googleLogoBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleOptionTextWrap: {
+    flex: 1,
+  },
+  googleOptionTitle: {
+    fontSize: 14,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+    marginBottom: 1,
+  },
+  googleOptionHint: {
+    fontSize: 11,
+    fontFamily: 'SpaceGrotesk-Regular',
+  },
+  secondaryModalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  secondaryModalBtnText: {
+    fontSize: 13,
     fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
   },
