@@ -29,7 +29,7 @@ const MONO_FONT = Platform.select({
   default: 'monospace',
 });
 
-const PRIVACY_URL = 'https://diunotesbuddy.live/privacy/privacy.html';
+const PRIVACY_URL = 'https://www.diunotesbuddy.live/privacy-policy.html';
 const GITHUB_URL = 'https://github.com/oceanmallik';
 const GITHUB_HANDLE = 'github.com/oceanmallik';
 const DEVELOPER_AVATAR_URL = 'https://github.com/oceanmallik.png';
@@ -37,7 +37,18 @@ const DEVELOPER_AVATAR_URL = 'https://github.com/oceanmallik.png';
 const SECRET_TAP_THRESHOLD = 7;
 const SECRET_TAP_WINDOW_MS = 1500;
 
-const THANKS = ['Hasibul Hasan Hasib', 'Dhrubo Mitra'];
+const THANKS = [
+  {
+    name: 'Hasibul Hasan Hasib',
+    avatar: 'https://github.com/Hasib2050.png',
+    url: 'https://github.com/Hasib2050',
+  },
+  {
+    name: 'Dhrubo Mitra',
+    avatar: 'https://github.com/dhrubo04-oneman.png',
+    url: 'https://github.com/dhrubo04-oneman',
+  },
+];
 
 function AboutHeader({ colors, insets, onBack }) {
   return (
@@ -172,6 +183,55 @@ function DeveloperCard({ colors, onSecretTap, unlockHintActive, onOpenGithub }) 
   );
 }
 
+function ThanksChip({ item, colors }) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const entry = typeof item === 'string' ? { name: item } : item;
+  const name = entry?.name ?? '';
+  const avatar = typeof entry?.avatar === 'string' ? entry.avatar.trim() : '';
+  const url = typeof entry?.url === 'string' ? entry.url.trim() : '';
+  const initial = name.trim().charAt(0).toUpperCase() || '?';
+  const showImage = Boolean(avatar) && !avatarFailed;
+
+  const handlePress = () => {
+    if (!url) return;
+    Linking.openURL(url).catch(() => {});
+  };
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      disabled={!url}
+      accessibilityRole={url ? 'link' : undefined}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          backgroundColor: pressed && url ? colors.cardPressed : colors.background,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <View style={[styles.chipAvatar, { borderColor: colors.border }]}>
+        {showImage ? (
+          <Image
+            source={{ uri: avatar }}
+            style={styles.chipAvatarImage}
+            resizeMode="cover"
+            onError={() => setAvatarFailed(true)}
+          />
+        ) : (
+          <Text style={[styles.chipAvatarInitial, { color: colors.accent }]}>
+            {initial}
+          </Text>
+        )}
+      </View>
+      <Text style={[styles.chipText, { color: colors.textPrimary }]} numberOfLines={1}>
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
+
 function ThanksSection({ names, colors }) {
   return (
     <View
@@ -196,23 +256,10 @@ function ThanksSection({ names, colors }) {
       </Text>
 
       <View style={styles.chipsWrap}>
-        {names.map((name, index) => (
-          <View
-            key={`${name}-${index}`}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={[styles.chipDot, { backgroundColor: colors.accent }]} />
-            <Text style={[styles.chipText, { color: colors.textPrimary }]} numberOfLines={1}>
-              {name}
-            </Text>
-          </View>
-        ))}
+        {names.map((item, index) => {
+          const itemKey = typeof item === 'string' ? item : item?.name;
+          return <ThanksChip key={`${itemKey}-${index}`} item={item} colors={colors} />;
+        })}
       </View>
 
       <Text style={[styles.thanksClosing, { color: colors.textSecondary }]}>
@@ -479,16 +526,31 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 32,
-    paddingHorizontal: 11,
+    height: 36,
+    paddingLeft: 8,
+    paddingRight: 12,
     borderRadius: 6,
     borderWidth: 1,
     gap: 8,
   },
-  chipDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  chipAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    backgroundColor: 'rgba(62, 207, 142, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  chipAvatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  chipAvatarInitial: {
+    fontSize: 11,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
   },
   chipText: {
     fontSize: 13,
