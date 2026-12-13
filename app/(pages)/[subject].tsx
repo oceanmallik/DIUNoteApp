@@ -454,32 +454,63 @@ const SubjectScreen = () => {
     const [refreshing, setRefreshing] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
+    const hasDataRef = useRef<boolean>(false);
+    const isMountedRef = useRef<boolean>(true);
+    const fetchSeqRef = useRef<number>(0);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     const fetchSubjectData = useCallback(
-        async (isRefresh = false) => {
-            if (!subjectId) return;
-            try {
-                if (isRefresh) setRefreshing(true);
-                else setIsLoading(true);
-                setError(null);
+        async ({ isRefresh = false, silent = false }: { isRefresh?: boolean; silent?: boolean } = {}) => {
+            if (!subjectId) {
+                setIsLoading(false);
+                setRefreshing(false);
+                return;
+            }
+            const reqId = ++fetchSeqRef.current;
 
+            if (isRefresh) {
+                setRefreshing(true);
+            } else if (!silent && !hasDataRef.current) {
+                setIsLoading(true);
+            }
+
+            if (!silent) {
+                setError(null);
+            }
+
+            try {
                 const [data, userVotes, userPins] = await Promise.all([
-                    getSubjectMaterials(subjectId, isRefresh),
+                    getSubjectMaterials(subjectId, true),
                     fetchUserUpvotes(session?.user?.id),
                     fetchUserPinnedIds(session?.user?.id),
                 ]);
+                if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
+
+                hasDataRef.current = true;
                 setSubjectData(data);
                 setUpvotedIds(userVotes);
                 setPinnedIds(userPins);
+                setError(null);
             } catch (err: unknown) {
-                if (err instanceof Error) {
-                    setError(err.message);
-                } else {
-                    setError('An unknown error occurred.');
+                if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
+                if (!hasDataRef.current) {
+                    if (err instanceof Error) {
+                        setError(err.message);
+                    } else {
+                        setError('An unknown error occurred.');
+                    }
                 }
             } finally {
-                if (isRefresh) setRefreshing(false);
-                else setIsLoading(false);
+                if (isMountedRef.current && reqId === fetchSeqRef.current) {
+                    setRefreshing(false);
+                    setIsLoading(false);
+                }
             }
         },
         [subjectId, session?.user?.id]
@@ -488,7 +519,9 @@ const SubjectScreen = () => {
     useFocusEffect(
         useCallback(() => {
             if (subjectId) {
-                fetchSubjectData();
+                fetchSubjectData({ silent: hasDataRef.current });
+            } else {
+                setIsLoading(false);
             }
         }, [subjectId, fetchSubjectData])
     );
@@ -593,7 +626,7 @@ const SubjectScreen = () => {
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
-                            onRefresh={() => fetchSubjectData(true)}
+                            onRefresh={() => fetchSubjectData({ isRefresh: true })}
                             tintColor={colors.accent}
                             colors={[colors.accent]}
                             progressBackgroundColor={colors.card}
@@ -604,7 +637,12 @@ const SubjectScreen = () => {
                     {isLoading && !refreshing ? (
                         <BentoLoader text="Loading materials..." />
                     ) : error ? (
-                        <TitleCard title="Error" description={error} icon={IconAlertCircle} onPress={() => {}} />
+                        <TitleCard
+                            title="Error"
+                            description={`${error}\nTap to retry.`}
+                            icon={IconAlertCircle}
+                            onPress={() => fetchSubjectData()}
+                        />
                     ) : subjectData ? (
                         <View>
                             {examEntries.map(([categoryName, topicsArray]) => {
@@ -651,7 +689,7 @@ const SubjectScreen = () => {
             </View>
 
             <Header
-                title={subjectData?.subject.title || 'Loading...'}
+                title={subjectData?.subject.title || (error ? 'Subject' : 'Loading...')}
                 showBack
                 rightComponent={
                     canUpload ? (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     View,
     StyleSheet,
@@ -280,18 +280,33 @@ export default function Search() {
     const [pinnedIds, setPinnedIds] = useState(new Set());
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const hasLoadedRef = useRef(false);
+    const isMountedRef = useRef(true);
+    const fetchSeqRef = useRef(0);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     const loadSubmissions = useCallback(
-        async (isRefresh = false) => {
-            if (isRefresh) setRefreshing(true);
-            else setIsLoading(true);
+        async ({ isRefresh = false, silent = false } = {}) => {
+            const reqId = ++fetchSeqRef.current;
+            if (isRefresh) {
+                setRefreshing(true);
+            } else if (!silent && !hasLoadedRef.current) {
+                setIsLoading(true);
+            }
 
             try {
                 const [submissions, userVotes, userPins] = await Promise.all([
-                    fetchAllSubmissions(isRefresh),
+                    fetchAllSubmissions(true),
                     fetchUserUpvotes(session?.user?.id),
                     fetchUserPinnedIds(session?.user?.id),
                 ]);
+                if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
 
                 const mapped = submissions
                     .map((sub) => {
@@ -310,14 +325,17 @@ export default function Search() {
                     })
                     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
+                hasLoadedRef.current = true;
                 setAllFiles(mapped);
                 setUpvotedIds(userVotes);
                 setPinnedIds(userPins);
             } catch (error) {
                 console.error('Failed to load notes for search', error);
             } finally {
-                if (isRefresh) setRefreshing(false);
-                else setIsLoading(false);
+                if (isMountedRef.current && reqId === fetchSeqRef.current) {
+                    setRefreshing(false);
+                    setIsLoading(false);
+                }
             }
         },
         [session?.user?.id]
@@ -325,7 +343,7 @@ export default function Search() {
 
     useFocusEffect(
         useCallback(() => {
-            loadSubmissions(false);
+            loadSubmissions({ silent: hasLoadedRef.current });
         }, [loadSubmissions])
     );
 
@@ -507,7 +525,7 @@ export default function Search() {
                         refreshControl={
                             <RefreshControl
                                 refreshing={refreshing}
-                                onRefresh={() => loadSubmissions(true)}
+                                onRefresh={() => loadSubmissions({ isRefresh: true })}
                                 tintColor={colors.accent}
                                 colors={[colors.accent]}
                                 progressBackgroundColor={colors.card}

@@ -108,9 +108,30 @@ export interface SubjectMaterialsData {
 
 let memorySubjects: SubjectRow[] | null = null;
 let memorySubmissions: SubmissionRow[] | null = null;
+let inFlightFetchAll: Promise<{ subjects: SubjectRow[]; submissions: SubmissionRow[] }> | null = null;
+let inFlightFetchSubmissions: Promise<SubmissionRow[]> | null = null;
 
-function naturalCompare(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+function withTimeout<T>(promise: PromiseLike<T>, ms = 15000, label = 'Request timed out.'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(label));
+    }, ms);
+
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function naturalCompare(a: string | null | undefined, b: string | null | undefined): number {
+  return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
 }
 
 function safeIdSegment(value: string): string {
@@ -179,51 +200,72 @@ export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise
     return { subjects: memorySubjects, submissions: memorySubmissions };
   }
 
-  try {
-    const [subjectsRes, submissionsRes] = await Promise.all([
-      supabase.from('subjects').select('*'),
-      supabase
-        .from('submissions')
-        .select('*, profiles!submissions_user_id_fkey(full_name)')
-        .order('is_pinned', { ascending: false })
-        .order('created_at', { ascending: false }),
-    ]);
-
-    if (subjectsRes.error) throw new Error(subjectsRes.error.message);
-    if (submissionsRes.error) throw new Error(submissionsRes.error.message);
-
-    const subjects = (subjectsRes.data || []) as SubjectRow[];
-    const submissions = (submissionsRes.data || []) as SubmissionRow[];
-
-    memorySubjects = subjects;
-    memorySubmissions = submissions;
-
-    await Promise.all([
-      AsyncStorage.setItem(CACHE_SUBJECTS_KEY, JSON.stringify(subjects)),
-      AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)),
-    ]).catch(() => {});
-
-    return { subjects, submissions };
-  } catch (err) {
-    try {
-      const [cachedSubjectsRaw, cachedSubmissionsRaw] = await Promise.all([
-        AsyncStorage.getItem(CACHE_SUBJECTS_KEY),
-        AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY),
-      ]);
-
-      if (cachedSubjectsRaw) {
-        const subjects = JSON.parse(cachedSubjectsRaw) as SubjectRow[];
-        const submissions = cachedSubmissionsRaw ? (JSON.parse(cachedSubmissionsRaw) as SubmissionRow[]) : [];
-        memorySubjects = subjects;
-        memorySubmissions = submissions;
-        return { subjects, submissions };
-      }
-    } catch {
-      // Ignore cache read error
-    }
-
-    throw err instanceof Error ? err : new Error('Failed to load notes from Supabase.');
+  if (inFlightFetchAll) {
+    return inFlightFetchAll;
   }
+
+  const request: Promise<{ subjects: SubjectRow[]; submissions: SubmissionRow[] }> = (async () => {
+    try {
+      const [subjectsRes, submissionsRes] = await withTimeout(
+        Promise.all([
+          supabase.from('subjects').select('*'),
+          supabase
+            .from('submissions')
+            .select('*, profiles!submissions_user_id_fkey(full_name)')
+            .order('is_pinned', { ascending: false })
+            .order('created_at', { ascending: false }),
+        ]),
+        15000,
+        'Timed out while loading notes from Supabase.'
+      );
+
+      if (subjectsRes.error) throw new Error(subjectsRes.error.message);
+      if (submissionsRes.error) throw new Error(submissionsRes.error.message);
+
+      const subjects = (subjectsRes.data || []) as SubjectRow[];
+      const submissions = (submissionsRes.data || []) as SubmissionRow[];
+
+      memorySubjects = subjects;
+      memorySubmissions = submissions;
+
+      await Promise.all([
+        AsyncStorage.setItem(CACHE_SUBJECTS_KEY, JSON.stringify(subjects)),
+        AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)),
+      ]).catch(() => {});
+
+      return { subjects, submissions };
+    } catch (err) {
+      if (memorySubjects && memorySubmissions) {
+        return { subjects: memorySubjects, submissions: memorySubmissions };
+      }
+
+      try {
+        const [cachedSubjectsRaw, cachedSubmissionsRaw] = await Promise.all([
+          AsyncStorage.getItem(CACHE_SUBJECTS_KEY),
+          AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY),
+        ]);
+
+        if (cachedSubjectsRaw) {
+          const subjects = JSON.parse(cachedSubjectsRaw) as SubjectRow[];
+          const submissions = cachedSubmissionsRaw ? (JSON.parse(cachedSubmissionsRaw) as SubmissionRow[]) : [];
+          memorySubjects = subjects;
+          memorySubmissions = submissions;
+          return { subjects, submissions };
+        }
+      } catch {
+        // Ignore cache read error
+      }
+
+      throw err instanceof Error ? err : new Error('Failed to load notes from Supabase.');
+    }
+  })().finally(() => {
+    if (inFlightFetchAll === request) {
+      inFlightFetchAll = null;
+    }
+  });
+
+  inFlightFetchAll = request;
+  return request;
 }
 
 /**
@@ -234,33 +276,54 @@ export async function fetchAllSubmissions(forceRefresh = false): Promise<Submiss
     return memorySubmissions;
   }
 
-  try {
-    const { data, error } = await supabase
-      .from('submissions')
-      .select('*, profiles!submissions_user_id_fkey(full_name)')
-      .order('is_pinned', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    const submissions = (data || []) as SubmissionRow[];
-    memorySubmissions = submissions;
-
-    await AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)).catch(() => {});
-    return submissions;
-  } catch (err) {
-    try {
-      const cachedRaw = await AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY);
-      if (cachedRaw) {
-        const submissions = JSON.parse(cachedRaw) as SubmissionRow[];
-        memorySubmissions = submissions;
-        return submissions;
-      }
-    } catch {
-      // Ignore cache read error
-    }
-    throw err instanceof Error ? err : new Error('Failed to load submissions.');
+  if (inFlightFetchSubmissions) {
+    return inFlightFetchSubmissions;
   }
+
+  const request: Promise<SubmissionRow[]> = (async () => {
+    try {
+      const { data, error } = await withTimeout(
+        supabase
+          .from('submissions')
+          .select('*, profiles!submissions_user_id_fkey(full_name)')
+          .order('is_pinned', { ascending: false })
+          .order('created_at', { ascending: false }),
+        15000,
+        'Timed out while loading submissions.'
+      );
+
+      if (error) throw new Error(error.message);
+
+      const submissions = (data || []) as SubmissionRow[];
+      memorySubmissions = submissions;
+
+      await AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)).catch(() => {});
+      return submissions;
+    } catch (err) {
+      if (memorySubmissions) {
+        return memorySubmissions;
+      }
+
+      try {
+        const cachedRaw = await AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY);
+        if (cachedRaw) {
+          const submissions = JSON.parse(cachedRaw) as SubmissionRow[];
+          memorySubmissions = submissions;
+          return submissions;
+        }
+      } catch {
+        // Ignore cache read error
+      }
+      throw err instanceof Error ? err : new Error('Failed to load submissions.');
+    }
+  })().finally(() => {
+    if (inFlightFetchSubmissions === request) {
+      inFlightFetchSubmissions = null;
+    }
+  });
+
+  inFlightFetchSubmissions = request;
+  return request;
 }
 
 /**
@@ -296,8 +359,8 @@ export function buildCurriculumTree(
 
     list.push({
       id: row.id,
-      title: row.subject_name,
-      courseCode: row.course_code,
+      title: row.subject_name || 'Untitled Subject',
+      courseCode: row.course_code || '',
       department: dept,
       year,
       semester: sem,
@@ -540,17 +603,27 @@ export function getDistinctDepartments(subjects: SubjectRow[]): string[] {
 export function invalidateNotesCache(): void {
   memorySubjects = null;
   memorySubmissions = null;
+  inFlightFetchAll = null;
+  inFlightFetchSubmissions = null;
 }
 
 export async function fetchUserUpvotes(userId: string | null | undefined): Promise<Set<string>> {
   if (!userId) return new Set();
-  const { data, error } = await supabase
-    .from('upvotes')
-    .select('submission_id')
-    .eq('user_id', userId);
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from('upvotes')
+        .select('submission_id')
+        .eq('user_id', userId),
+      8000,
+      'Timed out while loading upvotes.'
+    );
 
-  if (error || !data) return new Set();
-  return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+    if (error || !data) return new Set();
+    return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+  } catch {
+    return new Set();
+  }
 }
 
 export async function toggleSubmissionUpvote(
@@ -651,13 +724,21 @@ export async function fetchPinnedSubmissions(): Promise<SubmissionRow[]> {
 export async function fetchUserPinnedIds(userId: string | null | undefined): Promise<Set<string>> {
   if (!userId) return new Set();
 
-  const { data, error } = await supabase
-    .from('pinned_notes')
-    .select('submission_id')
-    .eq('user_id', userId);
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from('pinned_notes')
+        .select('submission_id')
+        .eq('user_id', userId),
+      8000,
+      'Timed out while loading pinned notes.'
+    );
 
-  if (error || !data) return new Set();
-  return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+    if (error || !data) return new Set();
+    return new Set(data.map((row: { submission_id: string }) => row.submission_id));
+  } catch {
+    return new Set();
+  }
 }
 
 export async function fetchUserPinnedNotes(userId: string | null | undefined): Promise<SubmissionRow[]> {

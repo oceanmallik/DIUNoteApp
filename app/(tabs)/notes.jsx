@@ -1,6 +1,6 @@
 import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconSearch, IconUser, IconInfoCircle, IconUpload } from '@tabler/icons-react-native';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState, useRef } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
 import { BentoLoader } from '../../appDesign/loader';
 import { TitleCard } from '../../appDesign/cards.js';
@@ -230,6 +230,9 @@ const Notes = () => {
     const [error, setError] = useState(null);
     const [expandedYear, setExpandedYear] = useState(null);
     const [expandedSemester, setExpandedSemester] = useState(null);
+    const hasManifestRef = useRef(false);
+    const isMountedRef = useRef(true);
+    const fetchSeqRef = useRef(0);
 
     const floatY = useRef(new Animated.Value(0)).current;
     const tilt = useRef(new Animated.Value(0)).current;
@@ -244,6 +247,7 @@ const Notes = () => {
     const handleSearchPressOut = () => Animated.spring(scaleAnimLeft, { toValue: 1, useNativeDriver: true }).start();
 
     useEffect(() => {
+        isMountedRef.current = true;
         const createLoop = (animValue, duration) => {
             return Animated.loop(
                 Animated.sequence([
@@ -263,11 +267,19 @@ const Notes = () => {
             );
         };
 
-        createLoop(floatY, 1400).start();
-        createLoop(tilt, 2100).start();
-        createLoop(driftX, 2900).start();
+        const anim1 = createLoop(floatY, 1400);
+        const anim2 = createLoop(tilt, 2100);
+        const anim3 = createLoop(driftX, 2900);
+        anim1.start();
+        anim2.start();
+        anim3.start();
 
-        fetchManifest();
+        return () => {
+            isMountedRef.current = false;
+            anim1.stop();
+            anim2.stop();
+            anim3.stop();
+        };
     }, []);
 
     const planeTranslateY = floatY.interpolate({
@@ -285,22 +297,45 @@ const Notes = () => {
         outputRange: [-2, 2]
     });
 
-    const fetchManifest = async (isRefresh = false) => {
-        try {
-            if (isRefresh) setRefreshing(true);
-            else setIsLoading(true);
-            setError(null);
+    const fetchManifest = useCallback(async ({ isRefresh = false, silent = false } = {}) => {
+        const reqId = ++fetchSeqRef.current;
 
-            const { subjects, submissions } = await fetchSubjectsAndSubmissions(isRefresh);
-            const tree = buildCurriculumTree(subjects, submissions);
-            setManifest(tree);
-        } catch (err) {
-            setError(err?.message || 'Failed to load notes from Supabase.');
-        } finally {
-            if (isRefresh) setRefreshing(false);
-            else setIsLoading(false);
+        if (isRefresh) {
+            setRefreshing(true);
+        } else if (!silent && !hasManifestRef.current) {
+            setIsLoading(true);
         }
-    };
+
+        if (!silent) {
+            setError(null);
+        }
+
+        try {
+            const { subjects, submissions } = await fetchSubjectsAndSubmissions(true);
+            if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
+
+            const tree = buildCurriculumTree(subjects, submissions);
+            hasManifestRef.current = true;
+            setManifest(tree);
+            setError(null);
+        } catch (err) {
+            if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
+            if (!hasManifestRef.current) {
+                setError(err?.message || 'Failed to load notes from Supabase.');
+            }
+        } finally {
+            if (isMountedRef.current && reqId === fetchSeqRef.current) {
+                setRefreshing(false);
+                setIsLoading(false);
+            }
+        }
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchManifest({ silent: hasManifestRef.current });
+        }, [fetchManifest])
+    );
 
 
 
@@ -325,7 +360,7 @@ const Notes = () => {
                     refreshControl={
                         <RefreshControl 
                             refreshing={refreshing} 
-                            onRefresh={() => fetchManifest(true)} 
+                            onRefresh={() => fetchManifest({ isRefresh: true })} 
                             tintColor={colors.accent}
                             colors={[colors.accent]}
                             progressBackgroundColor={colors.card}
@@ -345,7 +380,12 @@ const Notes = () => {
                     {isLoading && !refreshing ? (
                         <BentoLoader text="Fetching latest notes..." />
                     ) : error ? (
-                        <TitleCard title="Connection Error" description={error} icon={IconAlertCircle} />
+                        <TitleCard
+                            title="Connection Error"
+                            description={`${error}\nTap to retry.`}
+                            icon={IconAlertCircle}
+                            onPress={() => fetchManifest()}
+                        />
                     ) : manifest && manifest.departments ? (
                         <View style={styles.manifestContainer}>
                             
