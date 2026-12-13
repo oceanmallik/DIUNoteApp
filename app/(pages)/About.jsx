@@ -33,6 +33,7 @@ const PRIVACY_URL = 'https://www.diunotesbuddy.live/privacy-policy.html';
 const GITHUB_URL = 'https://github.com/oceanmallik';
 const GITHUB_HANDLE = 'github.com/oceanmallik';
 const DEVELOPER_AVATAR_URL = 'https://github.com/oceanmallik.png';
+const FEEDBACK_EMAIL_URL = 'mailto:oceanmallik@oceanmallik.com';
 
 const SECRET_TAP_THRESHOLD = 7;
 const SECRET_TAP_WINDOW_MS = 1500;
@@ -232,7 +233,7 @@ function ThanksChip({ item, colors }) {
   );
 }
 
-function ThanksSection({ names, colors }) {
+function ThanksSection({ names, colors, onOpenFeedback }) {
   return (
     <View
       style={[
@@ -263,7 +264,14 @@ function ThanksSection({ names, colors }) {
       </View>
 
       <Text style={[styles.thanksClosing, { color: colors.textSecondary }]}>
-        And to everyone not named here: thank you. You&apos;re part of this too.
+        And to everyone not named here: thank you. You&apos;re part of this too.{' '}
+        <Text
+          onPress={onOpenFeedback}
+          accessibilityRole="link"
+          style={[styles.feedbackLink, { color: colors.accent }]}
+        >
+          Help me shape this app
+        </Text>
       </Text>
     </View>
   );
@@ -353,7 +361,11 @@ export default function AboutScreen() {
             unlockHintActive={unlockHintActive}
             onOpenGithub={() => Linking.openURL(GITHUB_URL)}
           />
-          <ThanksSection names={THANKS} colors={colors} />
+          <ThanksSection
+            names={THANKS}
+            colors={colors}
+            onOpenFeedback={() => Linking.openURL(FEEDBACK_EMAIL_URL).catch(() => {})}
+          />
         </View>
 
         <AboutFooter
@@ -518,25 +530,25 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   chipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'column',
     gap: 8,
     marginBottom: 14,
   },
   chip: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    height: 36,
-    paddingLeft: 8,
-    paddingRight: 12,
+    minHeight: 50,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: 6,
     borderWidth: 1,
-    gap: 8,
+    gap: 12,
   },
   chipAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 1,
     backgroundColor: 'rgba(62, 207, 142, 0.14)',
     alignItems: 'center',
@@ -548,18 +560,25 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   chipAvatarInitial: {
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
   },
   chipText: {
-    fontSize: 13,
+    flex: 1,
+    fontSize: 14,
     fontFamily: 'SpaceGrotesk-Regular',
   },
   thanksClosing: {
     fontSize: 13,
     fontFamily: 'SpaceGrotesk-Regular',
     lineHeight: 19,
+  },
+  feedbackLink: {
+    fontSize: 13,
+    fontFamily: 'SpaceGrotesk-Regular',
+    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
   footerWrap: {
     marginTop: 'auto',
