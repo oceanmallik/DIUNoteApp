@@ -8,12 +8,6 @@ export interface VerifiedDonation {
   created_at: string;
 }
 
-export interface AddVerifiedDonationInput {
-  donor_name: string;
-  donor_message: string;
-  amount_bdt?: number | null;
-}
-
 function withTimeout<T>(promise: PromiseLike<T>, ms = 12000, label = 'Request timed out.'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -72,48 +66,4 @@ export async function fetchVerifiedDonations(): Promise<VerifiedDonation[]> {
 
   const rows = Array.isArray(data) ? data : [];
   return rows.map((row) => normalizeDonationRow(row as Record<string, unknown>));
-}
-
-/**
- * Insert a verified supporter row into public.donations (admin only).
- */
-export async function addVerifiedDonation({
-  donor_name,
-  donor_message,
-  amount_bdt = null,
-}: AddVerifiedDonationInput): Promise<VerifiedDonation> {
-  const cleanName = donor_name.trim();
-  const cleanMessage = donor_message.trim();
-  const cleanAmount =
-    typeof amount_bdt === 'number' && Number.isFinite(amount_bdt) && amount_bdt > 0
-      ? amount_bdt
-      : null;
-
-  const { data, error } = await supabase
-    .from('donations')
-    .insert({
-      donor_name: cleanName || 'Anonymous Supporter',
-      donor_message: cleanMessage || null,
-      amount_bdt: cleanAmount,
-      is_verified: true,
-    })
-    .select('id, donor_name, donor_message, amount_bdt, created_at')
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return normalizeDonationRow((data ?? {}) as Record<string, unknown>);
-}
-
-/**
- * Delete a donation row from public.donations by id (admin only).
- */
-export async function deleteDonation(id: string): Promise<void> {
-  const { error } = await supabase.from('donations').delete().eq('id', id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
 }

@@ -16,15 +16,23 @@ export default function Browser() {
         targetUrl = Array.isArray(params.url) ? params.url[0] : params.url;
     }
 
+    const headerTitle = params.title
+        ? Array.isArray(params.title)
+            ? params.title[0]
+            : params.title
+        : 'Browser';
+
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             <View style={[styles.webviewContainer, { paddingTop: headerHeight }]}>
                 <WebView 
                     source={{ uri: targetUrl }} 
                     style={styles.webview}
+                    javaScriptEnabled={true}
+                    domStorageEnabled={true}
                 />
             </View>
-            <Header title="Browser" showBack={true} />
+            <Header title={headerTitle} showBack={true} />
         </View>
     );
 }

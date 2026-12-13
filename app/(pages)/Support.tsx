@@ -4,40 +4,27 @@ import {
   IconExternalLink,
   IconHeart,
   IconPlayerPlay,
-  IconPlus,
-  IconShieldLock,
-  IconTrash,
 } from '@tabler/icons-react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
 import useInterstitialAd from '../../hooks/useInterstitialAd';
-import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
-import {
-  addVerifiedDonation,
-  deleteDonation,
-  fetchVerifiedDonations,
-  VerifiedDonation,
-} from '../../services/donationsService';
+import { fetchVerifiedDonations, VerifiedDonation } from '../../services/donationsService';
 
-const SUPPORTKORI_URL = 'PASTE_YOUR_SUPPORTKORI_URL';
+const SUPPORTKORI_URL = 'https://www.supportkori.com/oceanmallik';
 
 const MONO_FONT = Platform.select({
   ios: 'Menlo',
@@ -66,25 +53,16 @@ function formatDate(isoDate: string): string {
 }
 
 export default function SupportScreen() {
-  const { user, profile } = useAuth();
+  const router = useRouter();
   const { colors } = useAppTheme();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { showAd, loaded: adLoaded } = useInterstitialAd();
 
-  const isAdmin = Boolean(user && profile?.role === 'admin');
-
   const [donations, setDonations] = useState<VerifiedDonation[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Admin quick form state
-  const [donorName, setDonorName] = useState('');
-  const [donorMessage, setDonorMessage] = useState('');
-  const [amountInput, setAmountInput] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const isMountedRef = useRef(true);
   const fetchSeqRef = useRef(0);
@@ -132,15 +110,14 @@ export default function SupportScreen() {
     loadDonations(false);
   }, [loadDonations]);
 
-  const handleOpenSupportKori = async () => {
-    try {
-      await Linking.openURL(SUPPORTKORI_URL);
-    } catch {
-      Alert.alert(
-        'Link Unavailable',
-        'SupportKori URL is not configured or could not be opened on this device.'
-      );
-    }
+  const handleOpenSupportKori = () => {
+    router.push({
+      pathname: '/browser' as any,
+      params: {
+        url: SUPPORTKORI_URL,
+        title: 'SupportKori',
+      },
+    });
   };
 
   const handleRateApp = async () => {
@@ -152,78 +129,6 @@ export default function SupportScreen() {
     } catch {
       Linking.openURL(webStoreUrl).catch(() => {});
     }
-  };
-
-  const handleAddSupporter = async () => {
-    if (!isAdmin) return;
-
-    const cleanName = donorName.trim();
-    if (!cleanName) {
-      Alert.alert('Missing Donor Name', 'Please enter the supporter name.');
-      return;
-    }
-
-    const trimmedAmount = amountInput.trim();
-    let parsedAmount: number | null = null;
-    if (trimmedAmount) {
-      const numeric = Number(trimmedAmount);
-      if (!Number.isFinite(numeric) || numeric <= 0) {
-        Alert.alert('Invalid Amount', 'Please enter a valid positive amount in BDT, or leave blank.');
-        return;
-      }
-      parsedAmount = Math.round(numeric);
-    }
-
-    setSubmitting(true);
-    try {
-      const created = await addVerifiedDonation({
-        donor_name: cleanName,
-        donor_message: donorMessage.trim(),
-        amount_bdt: parsedAmount,
-      });
-      setDonations((prev) => [created, ...prev]);
-      setDonorName('');
-      setDonorMessage('');
-      setAmountInput('');
-    } catch (err) {
-      Alert.alert(
-        'Could Not Add Supporter',
-        err instanceof Error ? err.message : 'Failed to insert verified donation.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDeleteSupporter = (item: VerifiedDonation) => {
-    if (!isAdmin) return;
-    const displayName = (item.donor_name || '').trim() || 'Anonymous Supporter';
-
-    Alert.alert(
-      'Delete Supporter',
-      `Remove "${displayName}" from the Supporter Wall?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            setDeletingId(item.id);
-            try {
-              await deleteDonation(item.id);
-              setDonations((prev) => prev.filter((row) => row.id !== item.id));
-            } catch (err) {
-              Alert.alert(
-                'Delete Failed',
-                err instanceof Error ? err.message : 'Could not delete supporter.'
-              );
-            } finally {
-              setDeletingId(null);
-            }
-          },
-        },
-      ]
-    );
   };
 
   const renderHeader = () => (
@@ -311,94 +216,6 @@ export default function SupportScreen() {
         </View>
       </View>
 
-      {/* Admin Quick Controls */}
-      {isAdmin ? (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.adminHeaderRow}>
-            <IconShieldLock size={16} color={colors.accent} />
-            <Text style={[styles.adminTitle, { color: colors.textPrimary }]}>
-              Manage Supporters (Admin)
-            </Text>
-          </View>
-
-          <TextInput
-            value={donorName}
-            onChangeText={setDonorName}
-            placeholder="Donor Name"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
-            ]}
-          />
-
-          <TextInput
-            value={donorMessage}
-            onChangeText={setDonorMessage}
-            placeholder="Message"
-            placeholderTextColor={colors.textMuted}
-            multiline
-            numberOfLines={2}
-            style={[
-              styles.input,
-              styles.messageInput,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
-            ]}
-          />
-
-          <TextInput
-            value={amountInput}
-            onChangeText={setAmountInput}
-            placeholder="Amount (BDT) — optional"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="numeric"
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
-            ]}
-          />
-
-          <Pressable
-            onPress={handleAddSupporter}
-            disabled={submitting}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: '#3ecf8e',
-                opacity: submitting || pressed ? 0.85 : 1,
-                marginTop: 2,
-              },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color="#121212" />
-            ) : (
-              <>
-                <IconPlus size={16} color="#121212" />
-                <Text style={styles.primaryButtonText}>Add Supporter</Text>
-              </>
-            )}
-          </Pressable>
-        </View>
-      ) : null}
-
       {/* Supporter Wall Section Header */}
       <View style={styles.wallHeaderRow}>
         <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>SUPPORTER WALL</Text>
@@ -416,7 +233,6 @@ export default function SupportScreen() {
     const messageText = (item.donor_message || '').trim();
     const formattedDate = formatDate(item.created_at);
     const hasPositiveAmount = typeof item.amount_bdt === 'number' && item.amount_bdt > 0;
-    const isDeleting = deletingId === item.id;
 
     return (
       <View
@@ -442,37 +258,13 @@ export default function SupportScreen() {
             ) : null}
           </View>
 
-          <View style={styles.cardHeaderRight}>
-            {hasPositiveAmount ? (
-              <View style={styles.amountPill}>
-                <Text style={[styles.amountText, { color: colors.activeIcon }]}>
-                  {item.amount_bdt} BDT
-                </Text>
-              </View>
-            ) : null}
-
-            {isAdmin ? (
-              <Pressable
-                onPress={() => handleDeleteSupporter(item)}
-                disabled={isDeleting}
-                hitSlop={8}
-                accessibilityLabel={`Delete ${displayName}`}
-                style={({ pressed }) => [
-                  styles.deleteIconBtn,
-                  {
-                    backgroundColor: pressed ? colors.cardPressed : colors.background,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                {isDeleting ? (
-                  <ActivityIndicator size="small" color={colors.destructive} />
-                ) : (
-                  <IconTrash size={15} color={colors.destructive} />
-                )}
-              </Pressable>
-            ) : null}
-          </View>
+          {hasPositiveAmount ? (
+            <View style={styles.amountPill}>
+              <Text style={[styles.amountText, { color: colors.activeIcon }]}>
+                {item.amount_bdt} BDT
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {messageText ? (
@@ -541,36 +333,30 @@ export default function SupportScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <KeyboardAvoidingView
-        style={styles.flexOne}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <FlatList
-          data={loading ? [] : donations}
-          keyExtractor={(item) => item.id}
-          renderItem={renderDonationCard}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={renderEmpty}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.listContent,
-            {
-              paddingTop: headerHeight + 16,
-              paddingBottom: Math.max(insets.bottom + 28, 36),
-            },
-          ]}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing && !loading}
-              onRefresh={() => loadDonations(true)}
-              tintColor={colors.accent}
-              colors={['#3ecf8e']}
-              progressViewOffset={headerHeight}
-            />
-          }
-        />
-      </KeyboardAvoidingView>
+      <FlatList
+        data={loading ? [] : donations}
+        keyExtractor={(item) => item.id}
+        renderItem={renderDonationCard}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingTop: headerHeight + 16,
+            paddingBottom: Math.max(insets.bottom + 28, 36),
+          },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing && !loading}
+            onRefresh={() => loadDonations(true)}
+            tintColor={colors.accent}
+            colors={['#3ecf8e']}
+            progressViewOffset={headerHeight}
+          />
+        }
+      />
 
       <Header title="Support" showBack={true} />
     </View>
@@ -579,9 +365,6 @@ export default function SupportScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-  },
-  flexOne: {
     flex: 1,
   },
   listContent: {
@@ -665,28 +448,6 @@ const styles = StyleSheet.create({
     fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
   },
-  adminHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  adminTitle: {
-    fontSize: 14,
-    fontFamily: 'SpaceGrotesk-Bold',
-    fontWeight: '600',
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    fontFamily: 'SpaceGrotesk-Regular',
-  },
-  messageInput: {
-    minHeight: 64,
-    textAlignVertical: 'top',
-  },
   wallHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -734,12 +495,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  cardHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 0,
-  },
   donorName: {
     fontSize: 15,
     fontFamily: 'SpaceGrotesk-Bold',
@@ -762,14 +517,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'SpaceGrotesk-Regular',
     marginTop: 2,
-  },
-  deleteIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 6,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   messageBox: {
     borderRadius: 6,
