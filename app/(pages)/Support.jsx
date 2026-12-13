@@ -1,4 +1,4 @@
-import { IconHeart, IconBrandGooglePlay, IconPlayerPlay, IconWorld, IconBuildingBank, IconWallet, IconUsers } from '@tabler/icons-react-native'
+import { IconHeart, IconBrandGooglePlay, IconPlayerPlay, IconBuildingBank, IconUsers } from '@tabler/icons-react-native'
 import { ScrollView, StyleSheet, View, Linking } from 'react-native'
 import { TitleCard } from '../../appDesign/cards.js'
 import Header, { useHeaderHeight } from '../../appDesign/header.js'
@@ -41,22 +41,13 @@ const Support = () => {
                               style={styles.fullWidthButton}
                               icon={IconBuildingBank}
                           />
-                          <View style={styles.buttonRow}>
-                              <AppButton
-                                  onPress={() => router.push('/bKash')}
-                                  title="bKash"
-                                  style={styles.halfButton}
-                                  variant="semi"
-                                  icon={IconWallet}
-                              />
-                              <AppButton
-                                  onPress={() => loaded ? showAd() : null}
-                                  title={loaded ? "Show Ad" : "Ad Loading..."}
-                                  style={styles.halfButton}
-                                  variant="semi"
-                                  icon={IconPlayerPlay}
-                              />
-                          </View>
+                          <AppButton
+                              onPress={() => loaded ? showAd() : null}
+                              title={loaded ? "Show Ad" : "Ad Loading..."}
+                              style={styles.fullWidthButton}
+                              variant="semi"
+                              icon={IconPlayerPlay}
+                          />
 
                           <AppButton
                               title="Rate Us on Google Play"
@@ -76,13 +67,6 @@ const Support = () => {
                                       Linking.openURL("https://play.google.com/store/apps/details?id=com.oceanmallik.diunote");
                                   }
                               }}
-                          />
-                          <AppButton
-                              title="Visit Web Version"
-                              icon={IconWorld}
-                              style={styles.fullWidthButton}
-                              variant="secondary"
-                              onPress={() => Linking.openURL("https://diunotesbuddy.live/")}
                           />
                           <AppButton
                               title="Recent Donors"
@@ -128,22 +112,11 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 12,
   },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: 12,
-    width: '100%',
-  },
   fullWidthButton: {
     width: '100%',
     marginHorizontal: 0,
     marginTop: 0,
     paddingVertical: 16,
     borderRadius: 16,
-  },
-  halfButton: {
-    flex: 1,
-    marginHorizontal: 0,
-    marginTop: 0,
-    paddingVertical: 16,
   },
 })
