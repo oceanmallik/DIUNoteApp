@@ -1,596 +1,1101 @@
-import { IconArrowLeft, IconTrash, IconFileText, IconCheck, IconX, IconEye, IconEyeOff, IconFileExport, IconPlayerPlay } from '@tabler/icons-react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
-import * as Sharing from 'expo-sharing';
-
-import React, { useState, useRef, useEffect } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, Modal, Easing, RefreshControl, Platform, Alert } from 'react-native';
+import {
+  IconCheck,
+  IconChevronRight,
+  IconEye,
+  IconEyeOff,
+  IconFileCode,
+  IconFileExport,
+  IconFileText,
+  IconFolder,
+  IconFolderOpen,
+  IconPlayerPlay,
+  IconTrash,
+  IconX,
+} from '@tabler/icons-react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Mountain, Planet, Tree } from '../../appDesign/texts';
-import { IconRefresh } from '@tabler/icons-react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { AppButton } from '../../appDesign/button';
 import Header, { useHeaderHeight } from '../../appDesign/header';
+import { Mountain } from '../../appDesign/texts';
+import useRewardedAd from '../../hooks/useRewardedAd';
 import { OfflineManager } from '../../logic/OfflineManager';
 import { useAppTheme } from '../../logic/ThemeProvider';
-import { AppButton } from '../../appDesign/button';
-import useRewardedAd from '../../hooks/useRewardedAd';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const MONO_FONT = Platform.select({
+  ios: 'Menlo',
+  android: 'monospace',
+  default: 'monospace',
+});
 
-const DownloadCard = ({ note, colors, activeTheme, isSelectionMode, isSelected, onToggleSelect, onLongPress, onPress, onDelete, onToggleRead, onExport }) => {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+const CODE_EXTENSIONS = new Set(['c', 'cpp', 'py', 'sql']);
 
-  const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.96, useNativeDriver: true }).start();
-  const handlePressOut = () => Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
+function getFileExtension(note) {
+  const candidate = note?.filename || note?.url || '';
+  const clean = candidate.split('?')[0].split('#')[0];
+  const lastDot = clean.lastIndexOf('.');
+  if (lastDot === -1) return 'pdf';
+  const ext = clean.slice(lastDot + 1).trim().toLowerCase();
+  return ext || 'pdf';
+}
 
-  const handlePress = () => {
-    if (isSelectionMode) {
-      onToggleSelect();
-    } else {
-      onPress();
-    }
-  };
+function formatSavedDate(isoDate) {
+  if (!isoDate) return '';
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+const OfflineFileRow = ({
+  note,
+  colors,
+  isSelectionMode,
+  isSelected,
+  onToggleSelect,
+  onLongPress,
+  onPress,
+  onDelete,
+  onToggleRead,
+  onExport,
+}) => {
+  const ext = getFileExtension(note);
+  const isCode = CODE_EXTENSIONS.has(ext);
+  const extLabel = ext === 'cpp' ? 'C++' : ext.toUpperCase();
+  const savedLabel = formatSavedDate(note.savedAt);
 
   return (
-    <View style={{ marginBottom: 16 }}>
-      <AnimatedPressable 
+    <Pressable
+      onPress={() => (isSelectionMode ? onToggleSelect() : onPress())}
+      onLongPress={onLongPress}
+      delayLongPress={280}
+      style={({ pressed }) => [
+        styles.fileRow,
+        {
+          backgroundColor: pressed ? colors.cardPressed : colors.background,
+          borderColor: isSelected ? colors.accent : colors.border,
+          opacity: note.read && !isSelected ? 0.7 : 1,
+        },
+      ]}
+    >
+      <View
         style={[
-            styles.profileCard, 
-            { 
-                backgroundColor: colors.card, 
-                borderColor: colors.border, 
-                borderWidth: 1,
-                transform: [{ scale: scaleAnim }],
-                opacity: (note.read && !isSelected) ? 0.65 : 1
-            }
+          styles.fileIconBox,
+          {
+            backgroundColor: isSelected ? 'rgba(62, 207, 142, 0.14)' : colors.card,
+            borderColor: isSelected ? colors.accent : colors.border,
+          },
         ]}
-        onPress={handlePress}
-        onLongPress={onLongPress}
-        delayLongPress={300}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
       >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Text style={[styles.nameText, { color: note.read ? colors.textSecondary : colors.textPrimary, marginBottom: 12, flex: 1, paddingRight: 8 }]} numberOfLines={2}>
-                {note.title}
+        {isSelected ? (
+          <IconCheck size={16} color={colors.accent} />
+        ) : isCode ? (
+          <IconFileCode size={17} color={colors.activeIcon} />
+        ) : (
+          <IconFileText size={17} color={colors.activeIcon} />
+        )}
+      </View>
+
+      <View style={styles.fileMain}>
+        <Text
+          style={[
+            styles.fileTitle,
+            { color: note.read && !isSelected ? colors.textSecondary : colors.textPrimary },
+          ]}
+          numberOfLines={2}
+        >
+          {note.title}
+        </Text>
+
+        <View style={styles.fileMetaRow}>
+          <View style={[styles.extPill, { borderColor: colors.pillBorder }]}>
+            <Text style={[styles.extText, { color: colors.textSecondary }]}>.{extLabel.toLowerCase()}</Text>
+          </View>
+
+          {savedLabel ? (
+            <Text style={[styles.savedDateText, { color: colors.textMuted }]}>{savedLabel}</Text>
+          ) : null}
+
+          <Pressable
+            onPress={() => {
+              if (isSelectionMode) {
+                onToggleSelect();
+              } else {
+                onToggleRead(note.url, !note.read);
+              }
+            }}
+            hitSlop={6}
+            style={[
+              styles.statusPill,
+              {
+                backgroundColor: isSelected
+                  ? colors.accent
+                  : note.read
+                  ? 'rgba(62, 207, 142, 0.12)'
+                  : colors.card,
+                borderColor: isSelected || note.read ? colors.accent : colors.pillBorder,
+              },
+            ]}
+          >
+            {isSelected ? (
+              <IconCheck size={11} color={colors.accentText} />
+            ) : note.read ? (
+              <IconEye size={11} color={colors.activeIcon} />
+            ) : (
+              <IconEyeOff size={11} color={colors.textSecondary} />
+            )}
+            <Text
+              style={[
+                styles.statusPillText,
+                {
+                  color: isSelected
+                    ? colors.accentText
+                    : note.read
+                    ? colors.activeIcon
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              {isSelected ? 'SELECTED' : note.read ? 'READ' : 'UNREAD'}
             </Text>
-            
-            {!isSelectionMode && (
-                <Pressable onPress={() => onDelete(note.url)} style={[styles.actionBtn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
-                    <IconTrash size={16} color={colors.destructive} />
-                </Pressable>
-            )}
+          </Pressable>
         </View>
-        
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable onPress={() => { if (!isSelectionMode) onToggleRead(note.url, !note.read); }}>
-                    <View style={[
-                        styles.typeBadge, 
-                        { 
-                            backgroundColor: isSelected ? colors.accent : colors.background,
-                            borderColor: isSelected ? colors.accent : colors.pillBorder,
-                            borderWidth: 1,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            borderRadius: 4,
-                            paddingVertical: 4,
-                            paddingHorizontal: 8,
-                        }
-                    ]}>
-                        <Text style={[
-                            styles.typeText, 
-                            { color: isSelected ? colors.accentText : (note.read ? colors.activeIcon : colors.destructive) }
-                        ]}>
-                            {isSelected ? 'SELECTED' : (note.read ? 'READ' : 'UNREAD')}
-                        </Text>
+      </View>
 
-                        {!isSelected && (
-                            <>
-                                <View style={{ width: 1, height: 11, backgroundColor: colors.border, marginHorizontal: 6 }} />
-                                {note.read ? <IconEyeOff size={13} color={colors.activeIcon} /> : <IconEye size={13} color={colors.destructive} />}
-                            </>
-                        )}
-                        {isSelected && (
-                            <>
-                                <View style={{ width: 1, height: 11, backgroundColor: colors.accentText, marginHorizontal: 6 }} />
-                                <IconCheck size={13} color={colors.accentText} />
-                            </>
-                        )}
-                    </View>
-                </Pressable>
-            </View>
+      {!isSelectionMode ? (
+        <View style={styles.fileActions}>
+          <Pressable
+            onPress={() => onExport(note)}
+            hitSlop={6}
+            accessibilityLabel={`Export ${note.title}`}
+            style={({ pressed }) => [
+              styles.iconActionBtn,
+              {
+                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <IconFileExport size={15} color={colors.activeIcon} />
+          </Pressable>
 
-            {!isSelectionMode && (
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Pressable onPress={() => onExport(note)}>
-                        <View style={[
-                            styles.typeBadge, 
-                            { 
-                                backgroundColor: colors.background,
-                                borderColor: colors.pillBorder,
-                                borderWidth: 1,
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                borderRadius: 4,
-                                paddingVertical: 4,
-                                paddingHorizontal: 8,
-                            }
-                        ]}>
-                            <Text style={[
-                                styles.typeText, 
-                                { color: colors.textPrimary }
-                            ]}>
-                                EXPORT
-                            </Text>
-                            <View style={{ width: 1, height: 11, backgroundColor: colors.border, marginHorizontal: 6 }} />
-                            <IconFileExport size={13} color={colors.activeIcon} />
-                        </View>
-                    </Pressable>
-                </View>
-            )}
+          <Pressable
+            onPress={() => onDelete(note.url)}
+            hitSlop={6}
+            accessibilityLabel={`Delete ${note.title}`}
+            style={({ pressed }) => [
+              styles.iconActionBtn,
+              {
+                backgroundColor: pressed ? colors.cardPressed : colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <IconTrash size={15} color={colors.destructive} />
+          </Pressable>
         </View>
-      </AnimatedPressable>
+      ) : null}
+    </Pressable>
+  );
+};
+
+const SubjectFolderSection = ({
+  subject,
+  subjectNotes,
+  isOpen,
+  onToggle,
+  colors,
+  isSelectionMode,
+  selectedNotes,
+  onToggleSelect,
+  onSelectNote,
+  onOpenNote,
+  onDeleteNote,
+  onToggleRead,
+  onExportNote,
+}) => {
+  const rotation = useRef(new Animated.Value(isOpen ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(rotation, {
+      toValue: isOpen ? 1 : 0,
+      duration: 160,
+      useNativeDriver: true,
+    }).start();
+  }, [isOpen, rotation]);
+
+  const rotate = rotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '90deg'],
+  });
+
+  const unreadCount = subjectNotes.filter((n) => !n.read).length;
+
+  return (
+    <View
+      style={[
+        styles.folderCard,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <Pressable
+        onPress={onToggle}
+        style={({ pressed }) => [
+          styles.folderHeader,
+          pressed && { backgroundColor: colors.cardPressed },
+        ]}
+      >
+        <View
+          style={[
+            styles.folderIconBox,
+            {
+              backgroundColor: isOpen ? 'rgba(62, 207, 142, 0.14)' : colors.background,
+              borderColor: isOpen ? colors.accent : colors.border,
+            },
+          ]}
+        >
+          {isOpen ? (
+            <IconFolderOpen size={18} color={colors.activeIcon} />
+          ) : (
+            <IconFolder size={18} color={colors.textSecondary} />
+          )}
+        </View>
+
+        <View style={styles.folderTitleWrap}>
+          <Text
+            style={[
+              styles.folderTitle,
+              { color: isOpen ? colors.textPrimary : colors.textPrimary },
+            ]}
+            numberOfLines={1}
+          >
+            {subject}
+          </Text>
+          <Text style={[styles.folderMeta, { color: colors.textSecondary }]}>
+            {subjectNotes.length} {subjectNotes.length === 1 ? 'file' : 'files'}
+            {unreadCount > 0 ? ` · ${unreadCount} unread` : ''}
+          </Text>
+        </View>
+
+        <View style={[styles.folderCountBadge, { backgroundColor: colors.background, borderColor: colors.border }]}>
+          <Text style={[styles.folderCountText, { color: colors.textSecondary }]}>
+            {subjectNotes.length}
+          </Text>
+        </View>
+
+        <Animated.View style={{ transform: [{ rotate }] }}>
+          <IconChevronRight size={18} color={isOpen ? colors.activeIcon : colors.textSecondary} />
+        </Animated.View>
+      </Pressable>
+
+      {isOpen ? (
+        <View style={[styles.folderBody, { borderTopColor: colors.border }]}>
+          {subjectNotes.map((note) => (
+            <OfflineFileRow
+              key={note.id}
+              note={note}
+              colors={colors}
+              isSelectionMode={isSelectionMode}
+              isSelected={selectedNotes.includes(note.url)}
+              onToggleSelect={() => onToggleSelect(note.url)}
+              onLongPress={() => onSelectNote(note.url)}
+              onPress={() => onOpenNote(note)}
+              onDelete={onDeleteNote}
+              onToggleRead={onToggleRead}
+              onExport={onExportNote}
+            />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 };
 
-
 export default function SavedNotes() {
-    const { colors, activeTheme } = useAppTheme();
-    const router = useRouter();
-    const headerHeight = useHeaderHeight();
-    const tabBarHeight = 100;
+  const { colors } = useAppTheme();
+  const router = useRouter();
+  const headerHeight = useHeaderHeight();
+  const tabBarHeight = 100;
 
-    const [activeTab, setActiveTab] = useState('All');
-    const tabs = ['All', 'Read', 'Unread'];
+  const [activeTab, setActiveTab] = useState('All');
+  const [notes, setNotes] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [openFolders, setOpenFolders] = useState({});
+  const [selectedNotes, setSelectedNotes] = useState([]);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [exportConfirmTarget, setExportConfirmTarget] = useState(null);
+  const [exportSuccessVisible, setExportSuccessVisible] = useState(false);
+  const initializedFoldersRef = useRef(false);
 
-    const [notes, setNotes] = useState([]);
-    const [refreshing, setRefreshing] = useState(false);
-    const [selectedNotes, setSelectedNotes] = useState([]);
-    const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
-    const [exportConfirmTarget, setExportConfirmTarget] = useState(null);
-    const [exportSuccessVisible, setExportSuccessVisible] = useState(false);
-    const isSelectionMode = selectedNotes.length > 0;
-    
-    const { showAd, loaded: adLoaded } = useRewardedAd();
-    
-    const loadNotes = async (isManual = false) => {
-        if (isManual) {
-            setRefreshing(true);
-            await new Promise(resolve => setTimeout(resolve, 800));
-        } else {
-            setRefreshing(true);
-        }
+  const isSelectionMode = selectedNotes.length > 0;
+  const { showAd, loaded: adLoaded } = useRewardedAd();
 
-        const data = await OfflineManager.getSavedNotes();
-        data.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
-        setNotes(data);
+  const loadNotes = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    try {
+      const data = await OfflineManager.getSavedNotes();
+      data.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+      setNotes(data);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
-        if (isManual) {
-            setRefreshing(false);
-        } else {
-            setRefreshing(false);
-        }
-    };
+  useFocusEffect(
+    useCallback(() => {
+      loadNotes(false);
+    }, [loadNotes])
+  );
 
-    useFocusEffect(
-        React.useCallback(() => {
-            loadNotes();
-        }, [])
-    );
+  const counts = useMemo(() => {
+    let read = 0;
+    let unread = 0;
+    for (const n of notes) {
+      if (n.read) read += 1;
+      else unread += 1;
+    }
+    return { all: notes.length, read, unread };
+  }, [notes]);
 
-    const toggleNoteSelection = (url) => {
-        if (selectedNotes.includes(url)) {
-            setSelectedNotes(selectedNotes.filter(u => u !== url));
-        } else {
-            setSelectedNotes([...selectedNotes, url]);
-        }
-    };
-
-    const markSelectedAsRead = async (isRead) => {
-        await OfflineManager.toggleReadStatus(selectedNotes, isRead);
-        setSelectedNotes([]);
-        loadNotes();
-    };
-
-    const toggleRead = async (url, isRead) => {
-        await OfflineManager.toggleReadStatus([url], isRead);
-        loadNotes();
-    };
-
-    const confirmDelete = async () => {
-        if (deleteConfirmTarget === 'bulk') {
-            for (const url of selectedNotes) {
-                await OfflineManager.deleteNote(url);
-            }
-            setSelectedNotes([]);
-        } else if (deleteConfirmTarget) {
-            await OfflineManager.deleteNote(deleteConfirmTarget);
-        }
-        setDeleteConfirmTarget(null);
-        loadNotes();
-    };
-
-    const handleExportConfirm = () => {
-        if (!exportConfirmTarget) return;
-        
-        showAd(async () => {
-            if (Platform.OS === 'android') {
-                try {
-                    const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-                    if (permissions.granted) {
-                        const fileContent = await FileSystem.readAsStringAsync(exportConfirmTarget.localUri, { encoding: FileSystem.EncodingType.Base64 });
-                        const newFileUri = await FileSystem.StorageAccessFramework.createFileAsync(
-                            permissions.directoryUri,
-                            exportConfirmTarget.filename || 'export.pdf',
-                            'application/pdf'
-                        );
-                        await FileSystem.writeAsStringAsync(newFileUri, fileContent, { encoding: FileSystem.EncodingType.Base64 });
-                        setExportSuccessVisible(true);
-                    } else {
-                        Alert.alert('Permission Denied', 'Folder permission is required to save the file.');
-                    }
-                } catch (e) {
-                    Alert.alert('Error', 'Failed to save the file to the selected folder.');
-                    console.error(e);
-                }
-            } else {
-                // Reward callback - execute export after ad finishes successfully
-                const isAvailable = await Sharing.isAvailableAsync();
-                if (isAvailable) {
-                    // Use localUri (file:// scheme) instead of url (https:// scheme)
-                    await Sharing.shareAsync(exportConfirmTarget.localUri, {
-                        dialogTitle: 'Export PDF to File Manager',
-                        UTI: 'com.adobe.pdf',
-                        mimeType: 'application/pdf',
-                    });
-                } else {
-                    Alert.alert('Error', 'Sharing is not available on your device');
-                }
-            }
-        });
-        setExportConfirmTarget(null);
-    };
-
-    const filteredNotes = notes.filter(note => {
-        if (activeTab === 'Read') return note.read;
-        if (activeTab === 'Unread') return !note.read;
-        return true;
+  const filteredNotes = useMemo(() => {
+    return notes.filter((note) => {
+      if (activeTab === 'Read') return note.read;
+      if (activeTab === 'Unread') return !note.read;
+      return true;
     });
+  }, [activeTab, notes]);
 
-    return (
-        <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <Header title="Offline Library" />
-            
-            <View style={[styles.tabsWrapper, { paddingTop: headerHeight + 12, borderBottomColor: colors.border }]}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContainer}>
-                {tabs.map(tab => {
-                  const isActive = activeTab === tab;
-                  return (
-                    <Pressable
-                      key={tab}
-                      style={[
-                        styles.tabButton,
-                        {
-                          backgroundColor: isActive ? colors.accent : colors.card,
-                          borderColor: isActive ? colors.accent : colors.border,
-                          borderWidth: 1,
-                        },
-                      ]}
-                      onPress={() => setActiveTab(tab)}
-                    >
-                      <Text style={[
-                        styles.tabText,
-                        { color: isActive ? colors.accentText : colors.textPrimary }
-                      ]}>
-                        {tab}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <ScrollView 
-                contentContainerStyle={[styles.scrollContent, { paddingTop: 12, paddingBottom: tabBarHeight + 20, paddingHorizontal: 16 }]}
-                refreshControl={
-                    <RefreshControl 
-                        refreshing={refreshing} 
-                        onRefresh={() => loadNotes(true)} 
-                        tintColor={colors.accent}
-                        colors={[colors.accent]}
-                        progressBackgroundColor={colors.card}
-                        progressViewOffset={headerHeight}
-                    />
-                }
-            >
-                {notes.length === 0 ? (
-                    <View style={styles.emptyContainer}>
-                        <IconFileText size={64} color={colors.textSecondary} opacity={0.5} />
-                        <Mountain title="No offline notes" style={{ marginTop: 16, color: colors.textPrimary }} />
-                        <Text style={[styles.emptyText, { color: colors.textSecondary, marginTop: 8 }]}>
-                            You haven&apos;t saved any offline notes yet.
-                        </Text>
-                    </View>
-                ) : (
-                    <>
-
-                        {Object.entries(filteredNotes.reduce((acc, note) => {
-                            const subject = note.subject && note.subject !== 'Uncategorized' ? note.subject : 'Other Notes';
-                            if (!acc[subject]) acc[subject] = [];
-                            acc[subject].push(note);
-                            return acc;
-                        }, {})).map(([subject, subjectNotes]) => (
-                            <View key={subject} style={{ marginBottom: 16 }}>
-                                <Planet title={subject} style={{ marginLeft: 4, marginBottom: 12, fontSize: 18, color: colors.textPrimary }} />
-                                {subjectNotes.map((note) => (
-                                    <DownloadCard
-                                        key={note.id}
-                                        note={note}
-                                        colors={colors}
-                                        activeTheme={activeTheme}
-                                        isSelectionMode={isSelectionMode}
-                                        isSelected={selectedNotes.includes(note.url)}
-                                        onToggleSelect={() => toggleNoteSelection(note.url)}
-                                        onLongPress={() => {
-                                            if (!selectedNotes.includes(note.url)) setSelectedNotes([...selectedNotes, note.url]);
-                                        }}
-                                        onPress={() => router.push(`/Viewer?url=${encodeURIComponent(note.url)}&title=${encodeURIComponent(note.title)}&subject=${encodeURIComponent(note.subject || 'Saved Note')}`)}
-                                        onDelete={() => setDeleteConfirmTarget(note.url)}
-                                        onToggleRead={toggleRead}
-                                        onExport={(noteData) => setExportConfirmTarget(noteData)}
-                                    />
-                                ))}
-                            </View>
-                        ))}
-                        
-                        {isSelectionMode && (
-                            <View style={[styles.selectionBarList, { marginTop: 16 }]}>
-                                <Text style={{ color: colors.textPrimary, fontFamily: 'SpaceGrotesk-Bold', fontSize: 16, textAlign: 'center', marginBottom: 12 }}>
-                                    {selectedNotes.length} Notes Selected
-                                </Text>
-                                
-                                <View style={{ flexDirection: 'row', gap: 12 }}>
-                                    <View style={{ flex: 1 }}>
-                                        <AppButton title="Mark Read" icon={IconEye} variant="primary" onPress={() => markSelectedAsRead(true)} style={{ width: '100%', backgroundColor: colors.accent }} />
-                                    </View>
-                                    <View style={{ flex: 1 }}>
-                                        <AppButton title="Mark Unread" icon={IconEyeOff} variant="secondary" onPress={() => markSelectedAsRead(false)} style={{ width: '100%' }} />
-                                    </View>
-                                </View>
-                                <View style={{ height: 12 }} />
-                                <View style={{ flexDirection: 'row', gap: 12 }}>
-                                    <View style={{ flex: 1 }}>
-                                        <AppButton title="Delete" icon={IconTrash} variant="destructive" onPress={() => setDeleteConfirmTarget('bulk')} style={{ width: '100%' }} />
-                                    </View>
-                                </View>
-                                <View style={{ height: 12 }} />
-                                <AppButton title="Cancel Selection" icon={IconX} variant="secondary" onPress={() => setSelectedNotes([])} style={{ width: '100%' }} />
-                            </View>
-                        )}
-                        {!isSelectionMode && notes.length > 0 && (
-                            <Text style={{ color: colors.textSecondary, fontFamily: 'SpaceGrotesk-Regular', fontSize: 13, marginTop: 24, textAlign: 'center', opacity: 0.6 }}>
-                                Tip: Long press on a note to select multiple for bulk actions
-                            </Text>
-                        )}
-                    </>
-                )}
-            </ScrollView>
-
-            <Modal visible={deleteConfirmTarget !== null} transparent={true} animationType="fade" onRequestClose={() => setDeleteConfirmTarget(null)}>
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
-                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
-                            <IconTrash size={28} color={colors.destructive} />
-                        </View>
-                        <Mountain title="Delete Note?" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                            {deleteConfirmTarget === 'bulk' ? `Are you sure you want to delete these ${selectedNotes.length} notes?` : 'Are you sure you want to delete this note?'}
-                        </Text>
-                        <View style={styles.actionGridInner}>
-                            <AppButton 
-                                title="Yes, Delete it" 
-                                icon={IconTrash} 
-                                variant="destructive"
-                                onPress={confirmDelete} 
-                                style={styles.fullWidthButton} 
-                            />
-                            <AppButton 
-                                title="Cancel" 
-                                icon={IconX} 
-                                variant="secondary" 
-                                onPress={() => setDeleteConfirmTarget(null)} 
-                                style={styles.fullWidthButton} 
-                            />
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            {/* Export Ad Confirmation Modal */}
-            <Modal visible={exportConfirmTarget !== null} transparent={true} animationType="fade" onRequestClose={() => setExportConfirmTarget(null)}>
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
-                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
-                            <IconFileExport size={28} color={colors.activeIcon} />
-                        </View>
-                        <Mountain title="Export File" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                            A short video ad will play to support the app. After it finishes, you can save the PDF to your device.
-                        </Text>
-                        <View style={styles.actionGridInner}>
-                            <AppButton 
-                                title={adLoaded ? "Watch Ad & Export" : "Loading Ad..."} 
-                                icon={IconPlayerPlay} 
-                                onPress={handleExportConfirm} 
-                                disabled={!adLoaded}
-                                style={styles.fullWidthButton} 
-                            />
-                            <AppButton 
-                                title="Cancel" 
-                                icon={IconX} 
-                                variant="secondary" 
-                                onPress={() => setExportConfirmTarget(null)} 
-                                style={styles.fullWidthButton} 
-                            />
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            {/* Export Success Modal */}
-            <Modal visible={exportSuccessVisible} transparent={true} animationType="fade" onRequestClose={() => setExportSuccessVisible(false)}>
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.innerGlowCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }]}>
-                        <View style={[styles.modalIconWrap, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, alignSelf: 'center' }]}>
-                            <IconCheck size={28} color={colors.activeIcon} />
-                        </View>
-                        <Mountain title="Export Successful!" style={[styles.modalTitleConfirm, { color: colors.textPrimary }]} />
-                        <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
-                            Your PDF file has been safely exported to your device&apos;s folder.
-                        </Text>
-                        <View style={styles.actionGridInner}>
-                            <AppButton 
-                                title="Awesome" 
-                                icon={IconCheck} 
-                                onPress={() => setExportSuccessVisible(false)} 
-                                style={styles.fullWidthButton} 
-                            />
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-        </View>
+  const subjectFolders = useMemo(() => {
+    const groups = {};
+    for (const note of filteredNotes) {
+      const subject =
+        note.subject && note.subject !== 'Uncategorized' ? note.subject : 'Other Notes';
+      if (!groups[subject]) groups[subject] = [];
+      groups[subject].push(note);
+    }
+    return Object.entries(groups).sort(([a], [b]) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
     );
+  }, [filteredNotes]);
+
+  useEffect(() => {
+    if (subjectFolders.length > 0 && !initializedFoldersRef.current) {
+      initializedFoldersRef.current = true;
+      setOpenFolders({ [subjectFolders[0][0]]: true });
+    }
+  }, [subjectFolders]);
+
+  const toggleFolder = (subject) => {
+    setOpenFolders((prev) => ({
+      ...prev,
+      [subject]: !prev[subject],
+    }));
+  };
+
+  const toggleNoteSelection = (url) => {
+    setSelectedNotes((prev) =>
+      prev.includes(url) ? prev.filter((u) => u !== url) : [...prev, url]
+    );
+  };
+
+  const handleSelectNote = (url) => {
+    setSelectedNotes((prev) => (prev.includes(url) ? prev : [...prev, url]));
+  };
+
+  const markSelectedAsRead = async (isRead) => {
+    await OfflineManager.toggleReadStatus(selectedNotes, isRead);
+    setSelectedNotes([]);
+    loadNotes(false);
+  };
+
+  const toggleRead = async (url, isRead) => {
+    await OfflineManager.toggleReadStatus([url], isRead);
+    loadNotes(false);
+  };
+
+  const confirmDelete = async () => {
+    if (deleteConfirmTarget === 'bulk') {
+      for (const url of selectedNotes) {
+        await OfflineManager.deleteNote(url);
+      }
+      setSelectedNotes([]);
+    } else if (deleteConfirmTarget) {
+      await OfflineManager.deleteNote(deleteConfirmTarget);
+    }
+    setDeleteConfirmTarget(null);
+    loadNotes(false);
+  };
+
+  const handleExportConfirm = () => {
+    if (!exportConfirmTarget) return;
+    const target = exportConfirmTarget;
+    setExportConfirmTarget(null);
+
+    showAd(async () => {
+      if (Platform.OS === 'android') {
+        try {
+          const permissions =
+            await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (permissions.granted) {
+            const fileContent = await FileSystem.readAsStringAsync(target.localUri, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            const newFileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+              permissions.directoryUri,
+              target.filename || 'export.pdf',
+              'application/pdf'
+            );
+            await FileSystem.writeAsStringAsync(newFileUri, fileContent, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            setExportSuccessVisible(true);
+          } else {
+            Alert.alert('Permission Denied', 'Folder permission is required to save the file.');
+          }
+        } catch (e) {
+          Alert.alert('Error', 'Failed to save the file to the selected folder.');
+          console.error(e);
+        }
+      } else {
+        const isAvailable = await Sharing.isAvailableAsync();
+        if (isAvailable) {
+          await Sharing.shareAsync(target.localUri, {
+            dialogTitle: 'Export PDF to File Manager',
+            UTI: 'com.adobe.pdf',
+            mimeType: 'application/pdf',
+          });
+        } else {
+          Alert.alert('Error', 'Sharing is not available on your device');
+        }
+      }
+    });
+  };
+
+  const tabs = [
+    { key: 'All', label: `All (${counts.all})` },
+    { key: 'Unread', label: `Unread (${counts.unread})` },
+    { key: 'Read', label: `Read (${counts.read})` },
+  ];
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Header title="Offline Library" />
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: headerHeight + 14, paddingBottom: tabBarHeight + 24 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadNotes(true)}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.card}
+            progressViewOffset={headerHeight}
+          />
+        }
+      >
+        {/* Segmented Filter Switcher */}
+        <View
+          style={[
+            styles.segmentedTrack,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          {tabs.map(({ key, label }) => {
+            const isActive = activeTab === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => setActiveTab(key)}
+                style={[
+                  styles.segmentButton,
+                  { backgroundColor: isActive ? colors.accent : 'transparent' },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    {
+                      color: isActive ? colors.accentText : colors.textSecondary,
+                      fontFamily: isActive ? 'SpaceGrotesk-Bold' : 'SpaceGrotesk-Regular',
+                      fontWeight: isActive ? '600' : '500',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {notes.length > 0 ? (
+          <View style={styles.summaryRow}>
+            <Text style={[styles.summaryText, { color: colors.textMuted }]}>
+              {subjectFolders.length} {subjectFolders.length === 1 ? 'FOLDER' : 'FOLDERS'} ·{' '}
+              {filteredNotes.length} {filteredNotes.length === 1 ? 'FILE' : 'FILES'}
+            </Text>
+            {subjectFolders.length > 1 ? (
+              <Pressable
+                onPress={() => {
+                  const anyOpen = subjectFolders.some(([subj]) => openFolders[subj]);
+                  if (anyOpen) {
+                    setOpenFolders({});
+                  } else {
+                    const next = {};
+                    subjectFolders.forEach(([subj]) => {
+                      next[subj] = true;
+                    });
+                    setOpenFolders(next);
+                  }
+                }}
+              >
+                <Text style={[styles.expandAllText, { color: colors.activeIcon }]}>
+                  {subjectFolders.some(([subj]) => openFolders[subj])
+                    ? 'Collapse all'
+                    : 'Expand all'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {notes.length === 0 ? (
+          <View
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <IconFolder size={34} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              No offline notes yet
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              Download PDFs from any subject to read them offline, organized here by subject folder.
+            </Text>
+          </View>
+        ) : subjectFolders.length === 0 ? (
+          <View
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <IconFileText size={30} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              No {activeTab.toLowerCase()} notes
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              Switch the filter above to see your other saved files.
+            </Text>
+          </View>
+        ) : (
+          <>
+            {subjectFolders.map(([subject, subjectNotes]) => (
+              <SubjectFolderSection
+                key={subject}
+                subject={subject}
+                subjectNotes={subjectNotes}
+                isOpen={Boolean(openFolders[subject])}
+                onToggle={() => toggleFolder(subject)}
+                colors={colors}
+                isSelectionMode={isSelectionMode}
+                selectedNotes={selectedNotes}
+                onToggleSelect={toggleNoteSelection}
+                onSelectNote={handleSelectNote}
+                onOpenNote={(note) =>
+                  router.push(
+                    `/Viewer?url=${encodeURIComponent(note.url)}&title=${encodeURIComponent(
+                      note.title
+                    )}&subject=${encodeURIComponent(note.subject || 'Saved Note')}`
+                  )
+                }
+                onDeleteNote={(url) => setDeleteConfirmTarget(url)}
+                onToggleRead={toggleRead}
+                onExportNote={(noteData) => setExportConfirmTarget(noteData)}
+              />
+            ))}
+
+            {isSelectionMode ? (
+              <View
+                style={[
+                  styles.selectionCard,
+                  { backgroundColor: colors.card, borderColor: colors.accent },
+                ]}
+              >
+                <Text style={[styles.selectionTitle, { color: colors.textPrimary }]}>
+                  {selectedNotes.length} {selectedNotes.length === 1 ? 'Note' : 'Notes'} Selected
+                </Text>
+
+                <View style={styles.selectionRow}>
+                  <View style={styles.flexOne}>
+                    <AppButton
+                      title="Mark Read"
+                      icon={IconEye}
+                      variant="primary"
+                      onPress={() => markSelectedAsRead(true)}
+                      style={{ width: '100%', backgroundColor: colors.accent }}
+                    />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <AppButton
+                      title="Mark Unread"
+                      icon={IconEyeOff}
+                      variant="secondary"
+                      onPress={() => markSelectedAsRead(false)}
+                      style={{ width: '100%' }}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.selectionRow}>
+                  <View style={styles.flexOne}>
+                    <AppButton
+                      title="Delete"
+                      icon={IconTrash}
+                      variant="destructive"
+                      onPress={() => setDeleteConfirmTarget('bulk')}
+                      style={{ width: '100%' }}
+                    />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <AppButton
+                      title="Cancel"
+                      icon={IconX}
+                      variant="secondary"
+                      onPress={() => setSelectedNotes([])}
+                      style={{ width: '100%' }}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <Text style={[styles.tipText, { color: colors.textMuted }]}>
+                Long press a file for bulk read/delete actions
+              </Text>
+            )}
+          </>
+        )}
+      </ScrollView>
+
+      <Modal
+        visible={deleteConfirmTarget !== null}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setDeleteConfirmTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.innerGlowCard,
+              { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconWrap,
+                { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 },
+              ]}
+            >
+              <IconTrash size={28} color={colors.destructive} />
+            </View>
+            <Mountain
+              title="Delete Note?"
+              style={[styles.modalTitleConfirm, { color: colors.textPrimary }]}
+            />
+            <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+              {deleteConfirmTarget === 'bulk'
+                ? `Are you sure you want to delete these ${selectedNotes.length} notes?`
+                : 'Are you sure you want to delete this note?'}
+            </Text>
+            <View style={styles.actionGridInner}>
+              <AppButton
+                title="Yes, Delete it"
+                icon={IconTrash}
+                variant="destructive"
+                onPress={confirmDelete}
+                style={styles.fullWidthButton}
+              />
+              <AppButton
+                title="Cancel"
+                icon={IconX}
+                variant="secondary"
+                onPress={() => setDeleteConfirmTarget(null)}
+                style={styles.fullWidthButton}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={exportConfirmTarget !== null}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setExportConfirmTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.innerGlowCard,
+              { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconWrap,
+                { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 },
+              ]}
+            >
+              <IconFileExport size={28} color={colors.activeIcon} />
+            </View>
+            <Mountain
+              title="Export File"
+              style={[styles.modalTitleConfirm, { color: colors.textPrimary }]}
+            />
+            <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+              A short video ad will play to support the app. After it finishes, you can save the PDF
+              to your device.
+            </Text>
+            <View style={styles.actionGridInner}>
+              <AppButton
+                title={adLoaded ? 'Watch Ad & Export' : 'Loading Ad...'}
+                icon={IconPlayerPlay}
+                onPress={handleExportConfirm}
+                disabled={!adLoaded}
+                style={styles.fullWidthButton}
+              />
+              <AppButton
+                title="Cancel"
+                icon={IconX}
+                variant="secondary"
+                onPress={() => setExportConfirmTarget(null)}
+                style={styles.fullWidthButton}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={exportSuccessVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setExportSuccessVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.innerGlowCard,
+              { backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconWrap,
+                { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 },
+              ]}
+            >
+              <IconCheck size={28} color={colors.activeIcon} />
+            </View>
+            <Mountain
+              title="Export Successful!"
+              style={[styles.modalTitleConfirm, { color: colors.textPrimary }]}
+            />
+            <Text style={[styles.modalTextConfirm, { color: colors.textSecondary }]}>
+              Your PDF file has been safely exported to your device&apos;s folder.
+            </Text>
+            <View style={styles.actionGridInner}>
+              <AppButton
+                title="Awesome"
+                icon={IconCheck}
+                onPress={() => setExportSuccessVisible(false)}
+                style={styles.fullWidthButton}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    scrollContent: {
-        paddingBottom: 40,
-    },
-    emptyContainer: {
-        marginTop: 60,
-        alignItems: 'center',
-        paddingHorizontal: 32,
-    },
-    emptyText: {
-        textAlign: 'center',
-        fontSize: 16,
-        fontFamily: 'SpaceGrotesk-Regular',
-        lineHeight: 24,
-    },
-    
-    tabsWrapper: {
-        width: '100%',
-        paddingBottom: 10,
-        borderBottomWidth: 1,
-    },
-    tabsContainer: {
-        paddingHorizontal: 16,
-        gap: 8,
-    },
-    tabButton: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 6,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    tabText: {
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontWeight: '600',
-        fontSize: 13,
-    },
-
-    // Card Styles
-    profileCard: {
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        borderRadius: 6,
-    },
-    avatarCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-    },
-    infoContainer: {
-        flex: 1,
-    },
-    nameText: {
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontWeight: '600',
-        fontSize: 15,
-        marginBottom: 2,
-    },
-    typeBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 4,
-        alignSelf: 'flex-start',
-    },
-    typeText: {
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontWeight: '600',
-        fontSize: 11,
-    },
-    actionBtn: {
-        padding: 6,
-        borderRadius: 6,
-    },
-    
-    // Selection Bar styles
-    selectionBarList: {
-        paddingVertical: 16,
-        width: '100%',
-    },
-    
-    // Modal styles
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.6)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-    },
-    innerGlowCard: {
-        width: '100%',
-        borderRadius: 6,
-        padding: 24,
-        alignItems: 'center',
-    },
-    modalIconWrap: {
-        width: 56,
-        height: 56,
-        borderRadius: 6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 16,
-    },
-    modalTitleConfirm: {
-        fontFamily: 'SpaceGrotesk-Bold',
-        fontSize: 22,
-        marginBottom: 8,
-        textAlign: 'center',
-    },
-    modalTextConfirm: {
-        fontFamily: 'SpaceGrotesk-Regular',
-        fontSize: 15,
-        textAlign: 'center',
-        marginBottom: 24,
-        lineHeight: 22,
-    },
-    actionGridInner: {
-        width: '100%',
-        gap: 12,
-    },
-    fullWidthButton: {
-        width: '100%',
-    },
+  container: {
+    flex: 1,
+  },
+  flexOne: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    flexGrow: 1,
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 4,
+    gap: 4,
+    marginBottom: 12,
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentText: {
+    fontSize: 12,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  summaryText: {
+    fontSize: 11,
+    fontFamily: MONO_FONT,
+    letterSpacing: 0.4,
+  },
+  expandAllText: {
+    fontSize: 12,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  folderCard: {
+    borderWidth: 1,
+    borderRadius: 6,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  folderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    gap: 10,
+  },
+  folderIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  folderTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  folderTitle: {
+    fontSize: 15,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  folderMeta: {
+    fontSize: 12,
+    fontFamily: 'SpaceGrotesk-Regular',
+    marginTop: 1,
+  },
+  folderCountBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  folderCountText: {
+    fontSize: 11,
+    fontFamily: MONO_FONT,
+    fontWeight: '600',
+  },
+  folderBody: {
+    borderTopWidth: 1,
+    padding: 10,
+    gap: 8,
+  },
+  fileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderWidth: 1,
+    borderRadius: 6,
+    gap: 10,
+  },
+  fileIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  fileTitle: {
+    fontSize: 14,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+    lineHeight: 19,
+    marginBottom: 5,
+  },
+  fileMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  extPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  extText: {
+    fontSize: 10,
+    fontFamily: MONO_FONT,
+    fontWeight: '600',
+  },
+  savedDateText: {
+    fontSize: 11,
+    fontFamily: MONO_FONT,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  statusPillText: {
+    fontSize: 10,
+    fontFamily: MONO_FONT,
+    fontWeight: '600',
+  },
+  fileActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  iconActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCard: {
+    marginTop: 12,
+    paddingVertical: 36,
+    paddingHorizontal: 22,
+    borderWidth: 1,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontWeight: '600',
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    fontFamily: 'SpaceGrotesk-Regular',
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  selectionCard: {
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 14,
+    marginTop: 8,
+    gap: 10,
+  },
+  selectionTitle: {
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  selectionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tipText: {
+    fontFamily: 'SpaceGrotesk-Regular',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  innerGlowCard: {
+    width: '100%',
+    borderRadius: 6,
+    padding: 24,
+    alignItems: 'center',
+  },
+  modalIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  modalTitleConfirm: {
+    fontFamily: 'SpaceGrotesk-Bold',
+    fontSize: 22,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  modalTextConfirm: {
+    fontFamily: 'SpaceGrotesk-Regular',
+    fontSize: 15,
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 22,
+  },
+  actionGridInner: {
+    width: '100%',
+    gap: 12,
+  },
+  fullWidthButton: {
+    width: '100%',
+  },
 });
