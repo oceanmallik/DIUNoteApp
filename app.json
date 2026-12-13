@@ -19,7 +19,6 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png",
         "backgroundColor": "#121212"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.oceanmallik.diunote",
       "versionCode": 40
@@ -45,15 +44,16 @@
       "expo-font",
       "./withDisableTablets.js",
       [
-        "react-native-google-mobile-ads",
+        "react-native-google-mobile-ads/app.plugin.js",
         {
-          "androidAppId": "ca-app-pub-7117924360439036~4608066678"
+          "androidAppId": "ca-app-pub-7117924360439036~4608066678",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
         }
       ],
       "expo-web-browser",
       "./withDebugVariant.js",
       "expo-secure-store",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true,
