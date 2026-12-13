@@ -1,15 +1,20 @@
 import appLogo from "@/assets/images/android-icon-foreground.png";
 
 import {
+  IconArrowRight,
+  IconBook,
   IconClock,
   IconDownload,
   IconFileCode,
   IconFileText,
+  IconHeart,
   IconLogout,
   IconMoon,
   IconPin,
   IconPinFilled,
+  IconSearch,
   IconSun,
+  IconTrophy,
   IconUser,
   IconX,
 } from '@tabler/icons-react-native';
@@ -466,26 +471,104 @@ const App = () => {
               )}
             </View>
 
-            {/* Collapsible Timer Section */}
-            {isTimerOpen ? (
-              <FocusTimer onClose={() => setIsTimerOpen(false)} />
-            ) : (
-              <View style={styles.timerButtonWrap}>
+            {/* Quick Actions */}
+            <View style={styles.quickActionsGrid}>
+              {[
+                {
+                  key: 'explore',
+                  label: 'Explore Notes',
+                  Icon: IconBook,
+                  active: false,
+                  primary: true,
+                  fullWidth: true,
+                  onPress: () => router.push('/(tabs)/notes'),
+                },
+                {
+                  key: 'timer',
+                  label: 'Timer',
+                  Icon: IconClock,
+                  active: isTimerOpen,
+                  primary: false,
+                  fullWidth: false,
+                  onPress: () => setIsTimerOpen((prev) => !prev),
+                },
+                {
+                  key: 'leaderboard',
+                  label: 'Leaderboard',
+                  Icon: IconTrophy,
+                  active: false,
+                  primary: false,
+                  fullWidth: false,
+                  onPress: () => router.push('/(tabs)/leaderboard'),
+                },
+                {
+                  key: 'support',
+                  label: 'Support Us',
+                  Icon: IconHeart,
+                  active: false,
+                  primary: false,
+                  fullWidth: false,
+                  onPress: () => router.push('/Support'),
+                },
+                {
+                  key: 'search',
+                  label: 'Search',
+                  Icon: IconSearch,
+                  active: false,
+                  primary: false,
+                  fullWidth: false,
+                  onPress: () => router.push('/(pages)/Search'),
+                },
+              ].map(({ key, label, Icon, active, primary, fullWidth, onPress }) => (
                 <Pressable
-                  onPress={() => setIsTimerOpen(true)}
+                  key={key}
+                  onPress={onPress}
                   style={({ pressed }) => [
-                    styles.setTimerButton,
+                    styles.quickActionButton,
+                    fullWidth && styles.quickActionFullWidth,
+                    primary && styles.quickActionPrimary,
                     {
-                      backgroundColor: pressed ? colors.cardPressed : colors.card,
-                      borderColor: colors.border,
+                      backgroundColor: primary
+                        ? colors.accent
+                        : active
+                        ? 'rgba(62, 207, 142, 0.14)'
+                        : pressed
+                        ? colors.cardPressed
+                        : colors.card,
+                      borderColor: primary || active ? colors.accent : colors.border,
+                      opacity: primary && pressed ? 0.85 : 1,
                     },
                   ]}
                 >
-                  <IconClock size={18} color={colors.activeIcon} />
-                  <Text style={[styles.setTimerButtonText, { color: colors.textPrimary }]}>Set a timer</Text>
+                  <Icon
+                    size={primary ? 18 : 17}
+                    color={primary ? colors.accentText : active ? colors.accent : colors.activeIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionText,
+                      primary && styles.quickActionPrimaryText,
+                      {
+                        color: primary
+                          ? colors.accentText
+                          : active
+                          ? colors.accent
+                          : colors.textPrimary,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </Text>
+                  {primary ? <IconArrowRight size={16} color={colors.accentText} /> : null}
                 </Pressable>
-              </View>
-            )}
+              ))}
+            </View>
+
+            {/* Collapsible Timer Section */}
+            {isTimerOpen ? (
+              <FocusTimer onClose={() => setIsTimerOpen(false)} />
+            ) : null}
           </ScrollView>
         </View>
 
@@ -822,24 +905,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'SpaceGrotesk-Regular',
   },
-  timerButtonWrap: {
+  quickActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 16,
+    gap: 10,
     marginBottom: 16,
   },
-  setTimerButton: {
+  quickActionButton: {
+    flexBasis: '48%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 13,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     borderRadius: 6,
     borderWidth: 1,
   },
-  setTimerButtonText: {
+  quickActionFullWidth: {
+    flexBasis: '100%',
+  },
+  quickActionPrimary: {
+    paddingVertical: 15,
+  },
+  quickActionText: {
     fontSize: 14,
     fontFamily: 'SpaceGrotesk-Bold',
     fontWeight: '600',
+  },
+  quickActionPrimaryText: {
+    fontSize: 15,
   },
   modalOverlay: {
     flex: 1,

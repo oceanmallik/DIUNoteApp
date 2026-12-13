@@ -41,8 +41,9 @@ function WavySlider({ value, onValueChange, minimumValue, maximumValue, activeCo
 
     const updateValue = (xPos) => {
         if (containerWidthRef.current === 0) return;
-        const percentage = xPos / containerWidthRef.current;
+        const percentage = Math.max(0, Math.min(1, xPos / containerWidthRef.current));
         let newValue = Math.round(minimumValue + percentage * (maximumValue - minimumValue));
+        newValue = Math.max(minimumValue, Math.min(maximumValue, newValue));
         if (newValue !== lastHapticValue.current) {
             if (Math.floor(newValue / 10) !== Math.floor(lastHapticValue.current / 10)) {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -287,6 +288,7 @@ export default function FocusTimer({ onClose } = {}) {
     const startFocus = async (minutes) => {
         await notifee.requestPermission();
         const seconds = minutes * 60;
+        progressAnim.setValue(0);
         setTotalTime(seconds);
         setTimeLeft(seconds);
         endTimeRef.current = Date.now() + seconds * 1000;
@@ -422,7 +424,9 @@ export default function FocusTimer({ onClose } = {}) {
 
                         <View style={styles.massiveTimeDisplay}>
                             <Text style={[styles.massiveTimeText, { color: colors.textPrimary }]}>{customMinutes}</Text>
-                            <Text style={[styles.massiveTimeLabel, { color: colors.textSecondary }]}>MINUTES</Text>
+                            <Text style={[styles.massiveTimeLabel, { color: colors.textSecondary }]}>
+                                {customMinutes === 1 ? 'MINUTE' : 'MINUTES'}
+                            </Text>
                             <Pressable 
                                 onPress={() => {
                                     const randomTime = Math.floor(Math.random() * 120) + 1;
@@ -606,6 +610,10 @@ const styles = StyleSheet.create({
     },
     timeTextContainer: {
         position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -639,26 +647,23 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         paddingHorizontal: 0,
         marginBottom: 10,
-        position: 'relative',
-        minHeight: 100,
+        gap: 8,
+        minHeight: 112,
     },
     massiveTimeDisplay: {
+        flex: 1,
         alignItems: 'center',
-        position: 'absolute',
-        left: 0,
-        right: 0,
         justifyContent: 'center',
-        zIndex: -1,
     },
     massiveTimeText: {
-        fontSize: 64,
+        fontSize: 56,
         fontFamily: 'SpaceGrotesk-Bold',
-        lineHeight: 70,
+        lineHeight: 62,
     },
     massiveTimeLabel: {
-        fontSize: 14,
+        fontSize: 12,
         fontFamily: 'SpaceGrotesk-Bold',
-        letterSpacing: 3,
+        letterSpacing: 2.5,
     },
     sidePresets: {
         gap: 8,
