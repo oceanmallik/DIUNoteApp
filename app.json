@@ -2,7 +2,7 @@
   "expo": {
     "name": "DIU Notes",
     "slug": "diu-note",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "orientation": "portrait",
     "scheme": "com.oceanmallik.diunote",
     "icon": "./assets/images/icon.png",
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.oceanmallik.diunote",
-      "versionCode": 40
+      "versionCode": 41
     },
     "web": {
       "output": "static",
