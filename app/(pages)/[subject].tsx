@@ -13,28 +13,41 @@ import {
     IconUpload,
 } from '@tabler/icons-react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    Animated,
+    Platform,
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
 import { TitleCard } from '../../appDesign/cards';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
 import { Mountain, Tree } from '../../appDesign/texts';
+import { useArchiveTaxonomy } from '../../logic/ArchiveTaxonomyProvider';
 import { useAuth } from '../../logic/AuthProvider';
 import { OfflineManager } from '../../logic/OfflineManager';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
+    fetchTopicFiles,
     fetchUserPinnedIds,
     fetchUserUpvotes,
     formatFileSize,
     getFileTypeLabel,
-    getSubjectMaterials,
     incrementDownloads,
     isCodeFileType,
+    loadCachedTopicFiles,
     NoteMaterialItem,
-    SubjectMaterialsData,
+    prefetchSubjectTopics,
     togglePinNote,
     toggleSubmissionUpvote,
-    TopicFolder,
+    TopicSummary,
 } from '../../services/notesService';
 
 const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
@@ -279,11 +292,18 @@ const FileItem = ({
     );
 };
 
+const makeTopicStateKey = (categoryName: string, topicName: string) =>
+    `${categoryName}::${topicName}`;
+
 const TopicAccordion = ({
-    topicFolder,
+    topicSummary,
     categoryName,
+    files,
+    isLoadingTopic,
+    topicError,
     expandedTopic,
     toggleTopic,
+    onRetryTopic,
     subjectTitle,
     colors,
     activeTheme,
@@ -294,10 +314,14 @@ const TopicAccordion = ({
     onToggleUpvote,
     onTogglePin,
 }: {
-    topicFolder: TopicFolder;
+    topicSummary: TopicSummary;
     categoryName: string;
+    files: NoteMaterialItem[];
+    isLoadingTopic: boolean;
+    topicError: string | null;
     expandedTopic: string | null;
-    toggleTopic: (key: string) => void;
+    toggleTopic: (categoryName: string, topicName: string) => void;
+    onRetryTopic: (categoryName: string, topicName: string) => void;
     subjectTitle: string;
     colors: any;
     activeTheme: any;
@@ -308,8 +332,9 @@ const TopicAccordion = ({
     onToggleUpvote: (file: NoteMaterialItem) => void;
     onTogglePin: (file: NoteMaterialItem) => void;
 }) => {
-    const topicKey = `${categoryName}-${topicFolder.topic}`;
+    const topicKey = makeTopicStateKey(categoryName, topicSummary.topic);
     const isTopicOpen = expandedTopic === topicKey;
+    const displayCount = files.length > 0 ? files.length : topicSummary.filesCount;
 
     const rotation = useRef(new Animated.Value(isTopicOpen ? 1 : 0)).current;
     const expandAnim = useRef(new Animated.Value(isTopicOpen ? 1 : 0)).current;
@@ -318,7 +343,7 @@ const TopicAccordion = ({
     const handlePressIn = () => Animated.spring(scaleAnim, { toValue: 0.98, useNativeDriver: true }).start();
     const handlePressOut = () => Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
 
-    const contentHeight = topicFolder.files.length * 110 + 48;
+    const contentHeight = Math.max(files.length, 1) * 110 + 48;
 
     useEffect(() => {
         Animated.timing(expandAnim, {
@@ -356,7 +381,7 @@ const TopicAccordion = ({
             >
                 <Pressable
                     style={styles.topicHeader}
-                    onPress={() => toggleTopic(topicKey)}
+                    onPress={() => toggleTopic(categoryName, topicSummary.topic)}
                     onPressIn={handlePressIn}
                     onPressOut={handlePressOut}
                 >
@@ -367,13 +392,22 @@ const TopicAccordion = ({
                             <IconFolder color={colors.textSecondary} size={20} />
                         )}
                         <Tree
-                            title={topicFolder.topic}
+                            title={topicSummary.topic}
                             style={[styles.topicTitle, { color: isTopicOpen ? colors.activeIcon : colors.textPrimary }]}
                         />
                     </View>
-                    <Animated.View style={{ transform: [{ rotate }] }}>
-                        <IconChevronRight color={isTopicOpen ? colors.activeIcon : colors.textSecondary} size={18} />
-                    </Animated.View>
+                    <View style={styles.topicHeaderRight}>
+                        {displayCount > 0 ? (
+                            <View style={[styles.countPill, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                                <Text style={[styles.countPillText, { color: colors.textSecondary }]}>
+                                    {displayCount}
+                                </Text>
+                            </View>
+                        ) : null}
+                        <Animated.View style={{ transform: [{ rotate }] }}>
+                            <IconChevronRight color={isTopicOpen ? colors.activeIcon : colors.textSecondary} size={18} />
+                        </Animated.View>
+                    </View>
                 </Pressable>
             </Animated.View>
 
@@ -419,21 +453,45 @@ const TopicAccordion = ({
                 ]}
                 pointerEvents={isTopicOpen ? 'auto' : 'none'}
             >
-                {topicFolder.files.map((file) => (
-                    <FileItem
-                        key={file.id}
-                        file={file}
-                        subjectTitle={subjectTitle}
-                        colors={colors}
-                        activeTheme={activeTheme}
-                        router={router}
-                        isUpvoted={upvotedIds.has(file.id)}
-                        isPinned={pinnedIds.has(file.id)}
-                        isOwnNote={Boolean(currentUserId && file.userId === currentUserId)}
-                        onToggleUpvote={onToggleUpvote}
-                        onTogglePin={onTogglePin}
-                    />
-                ))}
+                {isLoadingTopic && files.length === 0 ? (
+                    <View style={styles.topicLoadingRow}>
+                        <ActivityIndicator size="small" color={colors.accent} />
+                        <Text style={[styles.topicStatusText, { color: colors.textSecondary }]}>
+                            Loading files...
+                        </Text>
+                    </View>
+                ) : topicError && files.length === 0 ? (
+                    <Pressable
+                        onPress={() => onRetryTopic(categoryName, topicSummary.topic)}
+                        style={[styles.topicStatusCard, { backgroundColor: colors.background, borderColor: colors.border }]}
+                    >
+                        <Text style={[styles.topicStatusText, { color: colors.textSecondary }]}>
+                            {topicError} Tap to retry.
+                        </Text>
+                    </Pressable>
+                ) : files.length === 0 ? (
+                    <View style={styles.topicLoadingRow}>
+                        <Text style={[styles.topicStatusText, { color: colors.textSecondary }]}>
+                            No files found in this topic yet.
+                        </Text>
+                    </View>
+                ) : (
+                    files.map((file) => (
+                        <FileItem
+                            key={file.id}
+                            file={file}
+                            subjectTitle={subjectTitle}
+                            colors={colors}
+                            activeTheme={activeTheme}
+                            router={router}
+                            isUpvoted={upvotedIds.has(file.id)}
+                            isPinned={pinnedIds.has(file.id)}
+                            isOwnNote={Boolean(currentUserId && file.userId === currentUserId)}
+                            onToggleUpvote={onToggleUpvote}
+                            onTogglePin={onTogglePin}
+                        />
+                    ))
+                )}
             </Animated.View>
         </View>
     );
@@ -446,17 +504,29 @@ const SubjectScreen = () => {
     const { colors, activeTheme } = useAppTheme();
     const { session, canUpload } = useAuth();
     const headerHeight = useHeaderHeight();
+    const {
+        isInitialLoading: taxonomyInitialLoading,
+        error: taxonomyError,
+        getSubjectStructure,
+        ensureLoaded,
+        refreshTaxonomy,
+    } = useArchiveTaxonomy();
 
-    const [subjectData, setSubjectData] = useState<SubjectMaterialsData | null>(null);
+    const subjectStructure = useMemo(
+        () => (subjectId ? getSubjectStructure(subjectId) : null),
+        [subjectId, getSubjectStructure]
+    );
+
+    const [topicFilesMap, setTopicFilesMap] = useState<Record<string, NoteMaterialItem[]>>({});
+    const [topicLoadingMap, setTopicLoadingMap] = useState<Record<string, boolean>>({});
+    const [topicErrorMap, setTopicErrorMap] = useState<Record<string, string | null>>({});
     const [upvotedIds, setUpvotedIds] = useState<Set<string>>(new Set());
     const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
-    const [isLoading, setIsLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
-    const [error, setError] = useState<string | null>(null);
     const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
-    const hasDataRef = useRef<boolean>(false);
+    const prefetchedSubjectRef = useRef<string | null>(null);
     const isMountedRef = useRef<boolean>(true);
-    const fetchSeqRef = useRef<number>(0);
+    const topicFetchSeqRef = useRef<Record<string, number>>({});
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -465,82 +535,176 @@ const SubjectScreen = () => {
         };
     }, []);
 
-    const fetchSubjectData = useCallback(
-        async ({ isRefresh = false, silent = false }: { isRefresh?: boolean; silent?: boolean } = {}) => {
-            if (!subjectId) {
-                setIsLoading(false);
-                setRefreshing(false);
-                return;
-            }
-            const reqId = ++fetchSeqRef.current;
+    useEffect(() => {
+        if (!subjectStructure && subjectId) {
+            void ensureLoaded();
+        }
+    }, [subjectId, subjectStructure, ensureLoaded]);
 
-            if (isRefresh) {
-                setRefreshing(true);
-            } else if (!silent && !hasDataRef.current) {
-                setIsLoading(true);
-            }
+    // Seed topic files from AsyncStorage + silently prefetch the first few topics on subject open
+    useEffect(() => {
+        if (!subjectStructure) return;
+        const { subject, examTopics } = subjectStructure;
+        const entries = Object.entries(examTopics);
+        if (entries.length === 0) return;
 
-            if (!silent) {
-                setError(null);
+        let active = true;
+
+        // Hydrate any cached topic lists immediately
+        Promise.all(
+            entries.flatMap(([examType, topics]) =>
+                topics.map(async (entry) => {
+                    const cached = await loadCachedTopicFiles({
+                        department: subject.department,
+                        year: subject.year,
+                        semester: subject.semester,
+                        subject: subject.title,
+                        courseCode: subject.courseCode,
+                        examType,
+                        topic: entry.topic,
+                    });
+                    return { key: makeTopicStateKey(examType, entry.topic), cached };
+                })
+            )
+        ).then((results) => {
+            if (!active || !isMountedRef.current) return;
+            setTopicFilesMap((prev) => {
+                const next = { ...prev };
+                for (const { key, cached } of results) {
+                    if (cached && !next[key]) {
+                        next[key] = cached;
+                    }
+                }
+                return next;
+            });
+        });
+
+        const prefetchSignature = `${subject.id}:${entries.length}`;
+        if (prefetchedSubjectRef.current !== prefetchSignature) {
+            prefetchedSubjectRef.current = prefetchSignature;
+            void prefetchSubjectTopics(subject, examTopics, 4, 2);
+        }
+
+        return () => {
+            active = false;
+        };
+    }, [subjectStructure]);
+
+    const loadUserInteractions = useCallback(async () => {
+        try {
+            const [userVotes, userPins] = await Promise.all([
+                fetchUserUpvotes(session?.user?.id),
+                fetchUserPinnedIds(session?.user?.id),
+            ]);
+            if (!isMountedRef.current) return;
+            setUpvotedIds(userVotes);
+            setPinnedIds(userPins);
+        } catch {
+            // Non-blocking interaction state
+        }
+    }, [session?.user?.id]);
+
+    const loadTopicFiles = useCallback(
+        async (categoryName: string, topicName: string, forceRefresh = false) => {
+            if (!subjectStructure) return;
+            const { subject } = subjectStructure;
+            const topicKey = makeTopicStateKey(categoryName, topicName);
+            const seq = (topicFetchSeqRef.current[topicKey] ?? 0) + 1;
+            topicFetchSeqRef.current[topicKey] = seq;
+
+            setTopicErrorMap((prev) => ({ ...prev, [topicKey]: null }));
+
+            const cached = await loadCachedTopicFiles({
+                department: subject.department,
+                year: subject.year,
+                semester: subject.semester,
+                subject: subject.title,
+                courseCode: subject.courseCode,
+                examType: categoryName,
+                topic: topicName,
+            });
+
+            if (!isMountedRef.current || topicFetchSeqRef.current[topicKey] !== seq) return;
+
+            if (cached) {
+                setTopicFilesMap((prev) => ({ ...prev, [topicKey]: cached }));
+            } else {
+                setTopicLoadingMap((prev) => ({ ...prev, [topicKey]: true }));
             }
 
             try {
-                const [data, userVotes, userPins] = await Promise.all([
-                    getSubjectMaterials(subjectId, true),
-                    fetchUserUpvotes(session?.user?.id),
-                    fetchUserPinnedIds(session?.user?.id),
-                ]);
-                if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
-
-                hasDataRef.current = true;
-                setSubjectData(data);
-                setUpvotedIds(userVotes);
-                setPinnedIds(userPins);
-                setError(null);
-            } catch (err: unknown) {
-                if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
-                if (!hasDataRef.current) {
-                    if (err instanceof Error) {
-                        setError(err.message);
-                    } else {
-                        setError('An unknown error occurred.');
-                    }
-                }
+                const fresh = await fetchTopicFiles({
+                    subject,
+                    examType: categoryName,
+                    topic: topicName,
+                    forceRefresh,
+                });
+                if (!isMountedRef.current || topicFetchSeqRef.current[topicKey] !== seq) return;
+                setTopicFilesMap((prev) => ({ ...prev, [topicKey]: fresh }));
+                setTopicErrorMap((prev) => ({ ...prev, [topicKey]: null }));
+            } catch (err) {
+                if (!isMountedRef.current || topicFetchSeqRef.current[topicKey] !== seq) return;
+                setTopicErrorMap((prev) => ({
+                    ...prev,
+                    [topicKey]: err instanceof Error ? err.message : 'Failed to load topic files.',
+                }));
             } finally {
-                if (isMountedRef.current && reqId === fetchSeqRef.current) {
-                    setRefreshing(false);
-                    setIsLoading(false);
+                if (isMountedRef.current && topicFetchSeqRef.current[topicKey] === seq) {
+                    setTopicLoadingMap((prev) => ({ ...prev, [topicKey]: false }));
                 }
             }
         },
-        [subjectId, session?.user?.id]
+        [subjectStructure]
     );
 
     useFocusEffect(
         useCallback(() => {
-            if (subjectId) {
-                fetchSubjectData({ silent: hasDataRef.current });
-            } else {
-                setIsLoading(false);
+            void loadUserInteractions();
+            if (expandedTopic && subjectStructure) {
+                const sepIdx = expandedTopic.indexOf('::');
+                if (sepIdx !== -1) {
+                    const cat = expandedTopic.slice(0, sepIdx);
+                    const top = expandedTopic.slice(sepIdx + 2);
+                    void loadTopicFiles(cat, top, true);
+                }
             }
-        }, [subjectId, fetchSubjectData])
+        }, [loadUserInteractions, expandedTopic, subjectStructure, loadTopicFiles])
     );
 
-    const updateFileCountLocally = (submissionId: string, delta: number) => {
-        setSubjectData((prev) => {
-            if (!prev) return prev;
-            const nextExamTypes: Record<string, TopicFolder[]> = {};
-            for (const [exam, folders] of Object.entries(prev.examTypes)) {
-                nextExamTypes[exam] = folders.map((folder) => ({
-                    ...folder,
-                    files: folder.files.map((f) =>
-                        f.id === submissionId
-                            ? { ...f, upvotesCount: Math.max(0, f.upvotesCount + delta) }
-                            : f
-                    ),
-                }));
+    const handleRefresh = useCallback(async () => {
+        setRefreshing(true);
+        try {
+            const tasks: Promise<unknown>[] = [
+                refreshTaxonomy({ silent: true, force: true }),
+                loadUserInteractions(),
+            ];
+            if (expandedTopic && subjectStructure) {
+                const sepIdx = expandedTopic.indexOf('::');
+                if (sepIdx !== -1) {
+                    const cat = expandedTopic.slice(0, sepIdx);
+                    const top = expandedTopic.slice(sepIdx + 2);
+                    tasks.push(loadTopicFiles(cat, top, true));
+                }
             }
-            return { ...prev, examTypes: nextExamTypes };
+            await Promise.all(tasks);
+        } finally {
+            if (isMountedRef.current) {
+                setRefreshing(false);
+            }
+        }
+    }, [refreshTaxonomy, loadUserInteractions, expandedTopic, subjectStructure, loadTopicFiles]);
+
+    const updateFileCountLocally = (submissionId: string, delta: number) => {
+        setTopicFilesMap((prev) => {
+            const next: Record<string, NoteMaterialItem[]> = {};
+            for (const [key, list] of Object.entries(prev)) {
+                next[key] = list.map((f) =>
+                    f.id === submissionId
+                        ? { ...f, upvotesCount: Math.max(0, f.upvotesCount + delta) }
+                        : f
+                );
+            }
+            return next;
         });
     };
 
@@ -568,7 +732,6 @@ const SubjectScreen = () => {
         try {
             await toggleSubmissionUpvote(session.user.id, file.id, wasUpvoted);
         } catch (err: any) {
-            // Revert optimistic state
             setUpvotedIds((prev) => {
                 const next = new Set(prev);
                 if (wasUpvoted) next.add(file.id);
@@ -607,13 +770,21 @@ const SubjectScreen = () => {
         }
     };
 
-    const toggleTopic = (topicKey: string) => {
-        setExpandedTopic(expandedTopic === topicKey ? null : topicKey);
+    const toggleTopic = (categoryName: string, topicName: string) => {
+        const key = makeTopicStateKey(categoryName, topicName);
+        if (expandedTopic === key) {
+            setExpandedTopic(null);
+            return;
+        }
+        setExpandedTopic(key);
+        void loadTopicFiles(categoryName, topicName, true);
     };
 
     const capitalize = (str: string) => str.charAt(0).toUpperCase() + str.slice(1);
-    const examEntries = subjectData ? Object.entries(subjectData.examTypes) : [];
+    const examEntries = subjectStructure ? Object.entries(subjectStructure.examTopics) : [];
     const currentUserId = session?.user?.id ?? null;
+    const showInitialLoader = !subjectStructure && taxonomyInitialLoading;
+    const showNotFound = !subjectStructure && !taxonomyInitialLoading;
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -626,7 +797,7 @@ const SubjectScreen = () => {
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
-                            onRefresh={() => fetchSubjectData({ isRefresh: true })}
+                            onRefresh={handleRefresh}
                             tintColor={colors.accent}
                             colors={[colors.accent]}
                             progressBackgroundColor={colors.card}
@@ -634,16 +805,16 @@ const SubjectScreen = () => {
                         />
                     }
                 >
-                    {isLoading && !refreshing ? (
+                    {showInitialLoader ? (
                         <BentoLoader text="Loading materials..." />
-                    ) : error ? (
+                    ) : showNotFound ? (
                         <TitleCard
                             title="Error"
-                            description={`${error}\nTap to retry.`}
+                            description={`${taxonomyError || 'Subject not found in the database.'}\nTap to retry.`}
                             icon={IconAlertCircle}
-                            onPress={() => fetchSubjectData()}
+                            onPress={() => refreshTaxonomy({ silent: false, force: true })}
                         />
-                    ) : subjectData ? (
+                    ) : subjectStructure ? (
                         <View>
                             {examEntries.map(([categoryName, topicsArray]) => {
                                 if (!topicsArray || topicsArray.length === 0) return null;
@@ -655,24 +826,31 @@ const SubjectScreen = () => {
                                             style={[styles.categoryTitle, { color: colors.textSecondary }]}
                                         />
 
-                                        {topicsArray.map((topicFolder, index) => (
-                                            <TopicAccordion
-                                                key={`${categoryName}-${topicFolder.topic}-${index}`}
-                                                topicFolder={topicFolder}
-                                                categoryName={categoryName}
-                                                expandedTopic={expandedTopic}
-                                                toggleTopic={toggleTopic}
-                                                subjectTitle={subjectData.subject.title}
-                                                colors={colors}
-                                                activeTheme={activeTheme}
-                                                router={router}
-                                                upvotedIds={upvotedIds}
-                                                pinnedIds={pinnedIds}
-                                                currentUserId={currentUserId}
-                                                onToggleUpvote={handleToggleUpvote}
-                                                onTogglePin={handleTogglePin}
-                                            />
-                                        ))}
+                                        {topicsArray.map((topicSummary, index) => {
+                                            const key = makeTopicStateKey(categoryName, topicSummary.topic);
+                                            return (
+                                                <TopicAccordion
+                                                    key={`${key}-${index}`}
+                                                    topicSummary={topicSummary}
+                                                    categoryName={categoryName}
+                                                    files={topicFilesMap[key] ?? []}
+                                                    isLoadingTopic={Boolean(topicLoadingMap[key])}
+                                                    topicError={topicErrorMap[key] ?? null}
+                                                    expandedTopic={expandedTopic}
+                                                    toggleTopic={toggleTopic}
+                                                    onRetryTopic={(cat, top) => loadTopicFiles(cat, top, true)}
+                                                    subjectTitle={subjectStructure.subject.title}
+                                                    colors={colors}
+                                                    activeTheme={activeTheme}
+                                                    router={router}
+                                                    upvotedIds={upvotedIds}
+                                                    pinnedIds={pinnedIds}
+                                                    currentUserId={currentUserId}
+                                                    onToggleUpvote={handleToggleUpvote}
+                                                    onTogglePin={handleTogglePin}
+                                                />
+                                            );
+                                        })}
                                     </View>
                                 );
                             })}
@@ -689,7 +867,7 @@ const SubjectScreen = () => {
             </View>
 
             <Header
-                title={subjectData?.subject.title || (error ? 'Subject' : 'Loading...')}
+                title={subjectStructure?.subject.title || (showNotFound ? 'Subject' : 'Loading...')}
                 showBack
                 rightComponent={
                     canUpload ? (
@@ -746,6 +924,43 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 10,
+        flex: 1,
+    },
+    topicHeaderRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    countPill: {
+        minWidth: 24,
+        height: 22,
+        paddingHorizontal: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    countPillText: {
+        fontSize: 11,
+        fontFamily: MONO_FONT,
+        fontWeight: '600',
+    },
+    topicLoadingRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingVertical: 14,
+    },
+    topicStatusCard: {
+        padding: 12,
+        borderRadius: 6,
+        borderWidth: 1,
+        alignItems: 'center',
+    },
+    topicStatusText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Regular',
     },
     topicTitle: {
         fontSize: 15,

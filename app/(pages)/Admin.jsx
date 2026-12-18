@@ -2,12 +2,13 @@ import { IconCheck, IconEye, IconFileText, IconFolderPlus, IconShieldLock, IconT
 import { File } from 'expo-file-system';
 import { cacheDirectory, downloadAsync } from 'expo-file-system/legacy';
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BentoLoader } from '../../appDesign/loader';
 import { Mountain, Tree } from '../../appDesign/texts';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { supabase } from '../../lib/supabase';
-import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
+import { useArchiveTaxonomy } from '../../logic/ArchiveTaxonomyProvider';
+import { buildCurriculumTreeFromTaxonomy, fetchArchiveTaxonomy } from '../../services/notesService';
 import { useAppTheme } from '../../logic/ThemeProvider';
 
 const AdminDashboard = () => {
@@ -22,6 +23,7 @@ const AdminDashboard = () => {
     const [finalTopic, setFinalTopic] = useState('');
     const [existingTopics, setExistingTopics] = useState([]);
 
+    const { invalidateAndRefresh } = useArchiveTaxonomy();
     const { colors, activeTheme } = useAppTheme();
     const headerHeight = useHeaderHeight();
 
@@ -32,8 +34,8 @@ const AdminDashboard = () => {
 
     const fetchManifest = async () => {
         try {
-            const { subjects, submissions } = await fetchSubjectsAndSubmissions();
-            const tree = buildCurriculumTree(subjects, submissions);
+            const { subjects, taxonomy } = await fetchArchiveTaxonomy();
+            const tree = buildCurriculumTreeFromTaxonomy(subjects, taxonomy);
             setManifest(tree);
         } catch (err) {
             console.error("Could not fetch curriculum for folder suggestions.");
@@ -115,6 +117,7 @@ const AdminDashboard = () => {
                             if (dbError) throw dbError;
 
                             setSubmissions(prev => (prev || []).filter(sub => sub.id !== submission.id));
+                            void invalidateAndRefresh();
 
                         } catch (err) {
                             Alert.alert("Error deleting file", err.message);
@@ -195,6 +198,7 @@ const AdminDashboard = () => {
             await supabase.storage.from('pending_pdfs').remove([activeSub.file_url]);
             await supabase.from('submissions').update({ status: 'approved' }).eq('id', activeSub.id);
             setSubmissions(prev => (prev || []).filter(sub => sub.id !== activeSub.id));
+            void invalidateAndRefresh();
 
             Alert.alert("Success!", "File published successfully to the exact folder you specified!");
 

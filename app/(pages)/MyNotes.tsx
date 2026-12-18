@@ -23,6 +23,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Header, { useHeaderHeight } from '../../appDesign/header';
 import { BentoLoader } from '../../appDesign/loader';
+import { useArchiveTaxonomy } from '../../logic/ArchiveTaxonomyProvider';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
@@ -30,7 +31,6 @@ import {
   fetchUserSubmissions,
   formatFileSize,
   getFileTypeLabel,
-  invalidateNotesCache,
   isCodeFileType,
   mapSubmissionToMaterial,
   NoteMaterialItem,
@@ -45,6 +45,7 @@ const MONO_FONT = Platform.select({
 export default function MyNotesScreen() {
   const router = useRouter();
   const { user, session, canUpload, refreshProfile } = useAuth();
+  const { invalidateAndRefresh } = useArchiveTaxonomy();
   const { colors } = useAppTheme();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
@@ -134,8 +135,16 @@ export default function MyNotesScreen() {
                 r2Key: item.r2Key,
                 accessToken: session.access_token,
               });
-              invalidateNotesCache();
               setNotes((prev) => prev.filter((n) => n.id !== item.id));
+              void invalidateAndRefresh({
+                department: item.department,
+                year: item.year,
+                semester: item.semester,
+                subject: item.subjectTitle,
+                courseCode: item.courseCode,
+                examType: item.examType,
+                topic: item.topic,
+              });
               refreshProfile();
             } catch (err) {
               Alert.alert(

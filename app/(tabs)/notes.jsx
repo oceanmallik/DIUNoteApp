@@ -1,16 +1,16 @@
 import { IconAlertCircle, IconChevronRight, IconChevronsRight, IconFolder, IconFolderOpen, IconSchool, IconSearch, IconUser, IconInfoCircle, IconUpload } from '@tabler/icons-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, RefreshControl, Animated, Text, Easing } from 'react-native';
 import { BentoLoader } from '../../appDesign/loader';
 import { TitleCard } from '../../appDesign/cards.js';
 
 import { triggerAccordionAnimation } from '../../appDesign/animations.js';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import { Mountain, Tree } from '../../appDesign/texts.js';
+import { useArchiveTaxonomy } from '../../logic/ArchiveTaxonomyProvider';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
-import { buildCurriculumTree, fetchSubjectsAndSubmissions } from '../../services/notesService';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -224,15 +224,18 @@ const Notes = () => {
     const { user, canUpload, isNonDiuUser } = useAuth();
     const headerHeight = useHeaderHeight();
 
-    const [manifest, setManifest] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState(null);
+    const {
+        manifest,
+        isInitialLoading,
+        isBackgroundRefreshing,
+        error,
+        ensureLoaded,
+        refreshTaxonomy,
+    } = useArchiveTaxonomy();
+    const [manualRefreshing, setManualRefreshing] = useState(false);
     const [expandedYear, setExpandedYear] = useState(null);
     const [expandedSemester, setExpandedSemester] = useState(null);
-    const hasManifestRef = useRef(false);
     const isMountedRef = useRef(true);
-    const fetchSeqRef = useRef(0);
 
     const floatY = useRef(new Animated.Value(0)).current;
     const tilt = useRef(new Animated.Value(0)).current;
@@ -297,44 +300,21 @@ const Notes = () => {
         outputRange: [-2, 2]
     });
 
-    const fetchManifest = useCallback(async ({ isRefresh = false, silent = false } = {}) => {
-        const reqId = ++fetchSeqRef.current;
-
-        if (isRefresh) {
-            setRefreshing(true);
-        } else if (!silent && !hasManifestRef.current) {
-            setIsLoading(true);
-        }
-
-        if (!silent) {
-            setError(null);
-        }
-
+    const handleRefresh = useCallback(async () => {
+        setManualRefreshing(true);
         try {
-            const { subjects, submissions } = await fetchSubjectsAndSubmissions(true);
-            if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
-
-            const tree = buildCurriculumTree(subjects, submissions);
-            hasManifestRef.current = true;
-            setManifest(tree);
-            setError(null);
-        } catch (err) {
-            if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
-            if (!hasManifestRef.current) {
-                setError(err?.message || 'Failed to load notes from Supabase.');
-            }
+            await refreshTaxonomy({ silent: Boolean(manifest), force: true });
         } finally {
-            if (isMountedRef.current && reqId === fetchSeqRef.current) {
-                setRefreshing(false);
-                setIsLoading(false);
+            if (isMountedRef.current) {
+                setManualRefreshing(false);
             }
         }
-    }, []);
+    }, [manifest, refreshTaxonomy]);
 
     useFocusEffect(
         useCallback(() => {
-            fetchManifest({ silent: hasManifestRef.current });
-        }, [fetchManifest])
+            void ensureLoaded();
+        }, [ensureLoaded])
     );
 
 
@@ -359,8 +339,8 @@ const Notes = () => {
                     showsVerticalScrollIndicator={false}
                     refreshControl={
                         <RefreshControl 
-                            refreshing={refreshing} 
-                            onRefresh={() => fetchManifest({ isRefresh: true })} 
+                            refreshing={manualRefreshing} 
+                            onRefresh={handleRefresh} 
                             tintColor={colors.accent}
                             colors={[colors.accent]}
                             progressBackgroundColor={colors.card}
@@ -377,17 +357,25 @@ const Notes = () => {
                         </View>
                     )}
 
-                    {isLoading && !refreshing ? (
+                    {isInitialLoading && !manifest ? (
                         <BentoLoader text="Fetching latest notes..." />
-                    ) : error ? (
+                    ) : error && !manifest ? (
                         <TitleCard
                             title="Connection Error"
                             description={`${error}\nTap to retry.`}
                             icon={IconAlertCircle}
-                            onPress={() => fetchManifest()}
+                            onPress={() => refreshTaxonomy({ silent: false, force: true })}
                         />
                     ) : manifest && manifest.departments ? (
                         <View style={styles.manifestContainer}>
+                            {isBackgroundRefreshing && !manualRefreshing && (
+                                <View style={[styles.syncBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                    <ActivityIndicator size="small" color={colors.accent} />
+                                    <Text style={[styles.syncBannerText, { color: colors.textSecondary }]}>
+                                        Updating archives...
+                                    </Text>
+                                </View>
+                            )}
                             
                             {/* LEVEL 1: DEPARTMENTS */}
                             {manifest.departments.map((dept) => {
@@ -605,5 +593,19 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontFamily: 'SpaceGrotesk-Regular',
         lineHeight: 17,
+    },
+    syncBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 6,
+        borderWidth: 1,
+        marginBottom: 12,
+    },
+    syncBannerText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk-Regular',
     },
 });

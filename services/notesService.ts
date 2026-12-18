@@ -1,8 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  ARCHIVE_TAXONOMY_CACHE_KEY,
+  clearTopicFileCaches,
+  getTopicCacheKey,
+  loadCache,
+  removeCache,
+  saveCache,
+  TopicCacheDescriptor,
+} from '../utils/archiveCache';
 import { R2_PUBLIC_URL, WORKER_URL, supabase } from './supabase';
 
 const CACHE_SUBJECTS_KEY = '@cached_subjects_v2';
 const CACHE_SUBMISSIONS_KEY = '@cached_submissions_v2';
+
+const SUBMISSION_LIST_COLUMNS =
+  'id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, is_pinned, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name)';
+const SUBMISSION_DETAIL_COLUMNS =
+  'id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, code_content, is_pinned, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name)';
+const SUBJECT_COLUMNS = 'id, department, year, semester, course_code, subject_name';
 
 export type SupportedFileType = 'pdf' | 'c' | 'cpp' | 'py' | 'sql';
 
@@ -90,10 +105,39 @@ export interface NoteMaterialItem {
   upvotesCount: number;
   authorName: string | null;
   courseCode: string | null;
+  department?: string | null;
+  year?: string | null;
+  semester?: string | null;
   topic: string;
   examType: string;
   subjectTitle: string;
   createdAt: string;
+}
+
+export interface ArchiveTaxonomyRow {
+  department: string;
+  year: string;
+  semester: string;
+  subject: string;
+  course_code: string | null;
+  exam_type: string;
+  topic: string;
+  files_count: number;
+}
+
+export interface ArchiveTaxonomyPayload {
+  taxonomy: ArchiveTaxonomyRow[];
+  subjects: SubjectRow[];
+}
+
+export interface TopicSummary {
+  topic: string;
+  filesCount: number;
+}
+
+export interface SubjectStructureData {
+  subject: CurriculumSubject;
+  examTopics: Record<string, TopicSummary[]>;
 }
 
 export interface TopicFolder {
@@ -108,8 +152,13 @@ export interface SubjectMaterialsData {
 
 let memorySubjects: SubjectRow[] | null = null;
 let memorySubmissions: SubmissionRow[] | null = null;
+let memoryTaxonomyPayload: ArchiveTaxonomyPayload | null = null;
+const memoryTopicFiles = new Map<string, NoteMaterialItem[]>();
+const memorySubmissionDetails = new Map<string, SubmissionRow>();
 let inFlightFetchAll: Promise<{ subjects: SubjectRow[]; submissions: SubmissionRow[] }> | null = null;
 let inFlightFetchSubmissions: Promise<SubmissionRow[]> | null = null;
+let inFlightFetchTaxonomy: Promise<ArchiveTaxonomyPayload> | null = null;
+const inFlightTopicFetches = new Map<string, Promise<NoteMaterialItem[]>>();
 
 function withTimeout<T>(promise: PromiseLike<T>, ms = 15000, label = 'Request timed out.'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -189,8 +238,174 @@ export async function incrementDownloads(submissionId: string | null | undefined
   }
 }
 
+function quotePg(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+function normalizeTaxonomyRows(rawRows: unknown[]): ArchiveTaxonomyRow[] {
+  const rows: ArchiveTaxonomyRow[] = [];
+  for (const item of rawRows) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const department = typeof row.department === 'string' ? row.department.trim() : '';
+    const year = typeof row.year === 'string' ? row.year.trim() : '';
+    const semester = typeof row.semester === 'string' ? row.semester.trim() : '';
+    const subject = typeof row.subject === 'string' ? row.subject.trim() : '';
+    const courseCode = typeof row.course_code === 'string' ? row.course_code.trim() || null : null;
+    const examType = (typeof row.exam_type === 'string' ? row.exam_type.trim() : '') || 'Midterm';
+    const topic = (typeof row.topic === 'string' ? row.topic.trim() : '') || 'General';
+    const filesCount = Number(row.files_count ?? 0);
+
+    if (!subject && !courseCode) continue;
+
+    rows.push({
+      department,
+      year,
+      semester,
+      subject,
+      course_code: courseCode,
+      exam_type: examType,
+      topic,
+      files_count: Number.isFinite(filesCount) ? filesCount : 0,
+    });
+  }
+  return rows;
+}
+
+function aggregateFallbackTaxonomy(
+  rows: {
+    department: string | null;
+    year: string | null;
+    semester: string | null;
+    subject: string | null;
+    course_code: string | null;
+    exam_type: string | null;
+    topic: string | null;
+  }[]
+): ArchiveTaxonomyRow[] {
+  const buckets = new Map<string, ArchiveTaxonomyRow>();
+  for (const row of rows) {
+    const department = (row.department || '').trim();
+    const year = (row.year || '').trim();
+    const semester = (row.semester || '').trim();
+    const subject = (row.subject || '').trim();
+    const courseCode = (row.course_code || '').trim() || null;
+    const examType = (row.exam_type || '').trim() || 'Midterm';
+    const topic = (row.topic || '').trim() || 'General';
+    if (!subject && !courseCode) continue;
+
+    const key = [department, year, semester, subject, courseCode || '', examType, topic]
+      .map((s) => s.toLowerCase())
+      .join('|');
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.files_count += 1;
+    } else {
+      buckets.set(key, {
+        department,
+        year,
+        semester,
+        subject,
+        course_code: courseCode,
+        exam_type: examType,
+        topic,
+        files_count: 1,
+      });
+    }
+  }
+  return Array.from(buckets.values());
+}
+
+/**
+ * Load cached taxonomy `{ taxonomy, subjects }` from `diu_archive_taxonomy_v1`.
+ */
+export async function loadCachedArchiveTaxonomy(): Promise<CachedTaxonomyResult | null> {
+  const cached = await loadCache<ArchiveTaxonomyPayload>(ARCHIVE_TAXONOMY_CACHE_KEY);
+  if (!cached || !cached.data || !Array.isArray(cached.data.subjects) || !Array.isArray(cached.data.taxonomy)) {
+    return null;
+  }
+  memoryTaxonomyPayload = cached.data;
+  memorySubjects = cached.data.subjects;
+  return cached;
+}
+
+export interface CachedTaxonomyResult {
+  data: ArchiveTaxonomyPayload;
+  updatedAt: number;
+}
+
+/**
+ * Fetch archive folder taxonomy via `get_archive_taxonomy` RPC merged with `public.subjects`
+ * (preserving empty subject folders), falling back to a lightweight `public.submissions` select if RPC errors.
+ */
+export async function fetchArchiveTaxonomy(forceRefresh = false): Promise<ArchiveTaxonomyPayload> {
+  if (!forceRefresh && memoryTaxonomyPayload) {
+    return memoryTaxonomyPayload;
+  }
+
+  if (!forceRefresh && inFlightFetchTaxonomy) {
+    return inFlightFetchTaxonomy;
+  }
+
+  const request: Promise<ArchiveTaxonomyPayload> = (async () => {
+    const [rpcRes, subjectsRes] = await withTimeout(
+      Promise.all([
+        supabase.rpc('get_archive_taxonomy'),
+        supabase.from('subjects').select(SUBJECT_COLUMNS),
+      ]),
+      15000,
+      'Timed out while loading archive taxonomy.'
+    );
+
+    if (subjectsRes.error) {
+      throw new Error(subjectsRes.error.message);
+    }
+
+    const subjects = (subjectsRes.data || []) as SubjectRow[];
+    let taxonomy: ArchiveTaxonomyRow[] = [];
+
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      taxonomy = normalizeTaxonomyRows(rpcRes.data);
+    } else {
+      if (rpcRes.error) {
+        console.warn('[notesService] get_archive_taxonomy RPC failed, falling back to lightweight select:', rpcRes.error.message);
+      }
+      const fallbackRes = await withTimeout(
+        supabase
+          .from('submissions')
+          .select('department, year, semester, subject, course_code, exam_type, topic'),
+        15000,
+        'Timed out while loading fallback taxonomy.'
+      );
+      if (fallbackRes.error) {
+        throw new Error(fallbackRes.error.message);
+      }
+      taxonomy = aggregateFallbackTaxonomy((fallbackRes.data || []) as any[]);
+    }
+
+    const payload: ArchiveTaxonomyPayload = { taxonomy, subjects };
+    memoryTaxonomyPayload = payload;
+    memorySubjects = subjects;
+
+    await Promise.all([
+      saveCache(ARCHIVE_TAXONOMY_CACHE_KEY, payload),
+      AsyncStorage.setItem(CACHE_SUBJECTS_KEY, JSON.stringify(subjects)).catch(() => {}),
+    ]);
+
+    return payload;
+  })().finally(() => {
+    if (inFlightFetchTaxonomy === request) {
+      inFlightFetchTaxonomy = null;
+    }
+  });
+
+  inFlightFetchTaxonomy = request;
+  return request;
+}
+
 /**
  * Fetch all subjects and submissions from Supabase with AsyncStorage offline cache fallback.
+ * Omits `code_content` from list payloads for storage safety.
  */
 export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise<{
   subjects: SubjectRow[];
@@ -208,10 +423,10 @@ export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise
     try {
       const [subjectsRes, submissionsRes] = await withTimeout(
         Promise.all([
-          supabase.from('subjects').select('*'),
+          supabase.from('subjects').select(SUBJECT_COLUMNS),
           supabase
             .from('submissions')
-            .select('*, profiles!submissions_user_id_fkey(full_name)')
+            .select(SUBMISSION_LIST_COLUMNS)
             .order('is_pinned', { ascending: false })
             .order('created_at', { ascending: false }),
         ]),
@@ -223,7 +438,7 @@ export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise
       if (submissionsRes.error) throw new Error(submissionsRes.error.message);
 
       const subjects = (subjectsRes.data || []) as SubjectRow[];
-      const submissions = (submissionsRes.data || []) as SubmissionRow[];
+      const submissions = (submissionsRes.data || []) as unknown as SubmissionRow[];
 
       memorySubjects = subjects;
       memorySubmissions = submissions;
@@ -269,7 +484,7 @@ export async function fetchSubjectsAndSubmissions(forceRefresh = false): Promise
 }
 
 /**
- * Fetch submissions only (with cache fallback) for global search.
+ * Fetch submissions metadata only (excluding `code_content`, with cache fallback) for global search.
  */
 export async function fetchAllSubmissions(forceRefresh = false): Promise<SubmissionRow[]> {
   if (!forceRefresh && memorySubmissions) {
@@ -285,7 +500,7 @@ export async function fetchAllSubmissions(forceRefresh = false): Promise<Submiss
       const { data, error } = await withTimeout(
         supabase
           .from('submissions')
-          .select('*, profiles!submissions_user_id_fkey(full_name)')
+          .select(SUBMISSION_LIST_COLUMNS)
           .order('is_pinned', { ascending: false })
           .order('created_at', { ascending: false }),
         15000,
@@ -294,7 +509,7 @@ export async function fetchAllSubmissions(forceRefresh = false): Promise<Submiss
 
       if (error) throw new Error(error.message);
 
-      const submissions = (data || []) as SubmissionRow[];
+      const submissions = (data || []) as unknown as SubmissionRow[];
       memorySubmissions = submissions;
 
       await AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(submissions)).catch(() => {});
@@ -324,6 +539,359 @@ export async function fetchAllSubmissions(forceRefresh = false): Promise<Submiss
 
   inFlightFetchSubmissions = request;
   return request;
+}
+
+/**
+ * Build Department > Year > Semester > Subject hierarchy from `public.subjects`
+ * merged with `get_archive_taxonomy` rows so empty folders stay visible.
+ */
+export function buildCurriculumTreeFromTaxonomy(
+  subjects: SubjectRow[],
+  taxonomy: ArchiveTaxonomyRow[] = []
+): CurriculumTree {
+  const deptMap = new Map<string, Map<string, Map<string, CurriculumSubject[]>>>();
+
+  const ensureSlot = (deptName: string, yearName: string, semName: string) => {
+    if (!deptMap.has(deptName)) {
+      deptMap.set(deptName, new Map());
+    }
+    const yearMap = deptMap.get(deptName)!;
+    if (!yearMap.has(yearName)) {
+      yearMap.set(yearName, new Map());
+    }
+    const semMap = yearMap.get(yearName)!;
+    if (!semMap.has(semName)) {
+      semMap.set(semName, []);
+    }
+    return semMap.get(semName)!;
+  };
+
+  for (const row of subjects) {
+    const dept = (row.department || 'General').trim();
+    const year = (row.year || 'General').trim();
+    const sem = (row.semester || 'General').trim();
+    const list = ensureSlot(dept, year, sem);
+
+    list.push({
+      id: row.id,
+      title: row.subject_name || 'Untitled Subject',
+      courseCode: row.course_code || '',
+      department: dept,
+      year,
+      semester: sem,
+    });
+  }
+
+  for (const row of taxonomy) {
+    const dept = (row.department || '').trim();
+    const year = (row.year || '').trim();
+    const sem = (row.semester || '').trim();
+    const subjName = (row.subject || '').trim();
+    if (!dept || !year || !sem || !subjName) continue;
+
+    const list = ensureSlot(dept, year, sem);
+    const exists = list.some(
+      (s) => s.title.trim().toLowerCase() === subjName.toLowerCase()
+    );
+    if (!exists) {
+      list.push({
+        id: `virtual_${safeIdSegment(dept)}_${safeIdSegment(year)}_${safeIdSegment(sem)}_${safeIdSegment(subjName)}`,
+        title: subjName,
+        courseCode: row.course_code || '',
+        department: dept,
+        year,
+        semester: sem,
+      });
+    }
+  }
+
+  const departments: CurriculumDepartment[] = Array.from(deptMap.entries())
+    .sort(([a], [b]) => naturalCompare(a, b))
+    .map(([deptTitle, yearMap]) => {
+      const years: CurriculumYear[] = Array.from(yearMap.entries())
+        .sort(([a], [b]) => naturalCompare(a, b))
+        .map(([yearLabel, semMap]) => {
+          const semesters: CurriculumSemester[] = Array.from(semMap.entries())
+            .sort(([a], [b]) => naturalCompare(a, b))
+            .map(([semLabel, subjList]) => ({
+              id: safeIdSegment(semLabel),
+              label: semLabel,
+              subjects: [...subjList].sort((a, b) =>
+                naturalCompare(a.courseCode || a.title, b.courseCode || b.title)
+              ),
+            }));
+
+          return {
+            id: safeIdSegment(yearLabel),
+            label: yearLabel,
+            semesters,
+          };
+        });
+
+      return {
+        id: safeIdSegment(deptTitle),
+        title: deptTitle,
+        years,
+      };
+    });
+
+  return { departments };
+}
+
+/**
+ * Derive a single subject's Exam Type > Topic folders immediately from in-memory taxonomy.
+ */
+export function deriveSubjectStructureFromTaxonomy(
+  subjectId: string,
+  subjects: SubjectRow[],
+  taxonomy: ArchiveTaxonomyRow[]
+): SubjectStructureData | null {
+  const tree = buildCurriculumTreeFromTaxonomy(subjects, taxonomy);
+
+  let matchedSubject: CurriculumSubject | null = null;
+  for (const dept of tree.departments) {
+    for (const year of dept.years) {
+      for (const sem of year.semesters) {
+        const match = sem.subjects.find(
+          (s) =>
+            s.id === subjectId ||
+            s.courseCode.toLowerCase() === subjectId.toLowerCase() ||
+            s.title.toLowerCase() === subjectId.toLowerCase()
+        );
+        if (match) {
+          matchedSubject = match;
+          break;
+        }
+      }
+      if (matchedSubject) break;
+    }
+    if (matchedSubject) break;
+  }
+
+  if (!matchedSubject) return null;
+
+  const targetSubjectName = matchedSubject.title.trim().toLowerCase();
+  const targetDept = matchedSubject.department.trim().toLowerCase();
+  const targetYear = matchedSubject.year.trim().toLowerCase();
+  const targetSem = matchedSubject.semester.trim().toLowerCase();
+  const targetCode = matchedSubject.courseCode.trim().toLowerCase();
+
+  const examBuckets = new Map<string, Map<string, number>>();
+
+  for (const row of taxonomy) {
+    const rowSubject = (row.subject || '').trim().toLowerCase();
+    const rowCode = (row.course_code || '').trim().toLowerCase();
+    const rowDept = (row.department || '').trim().toLowerCase();
+    const rowYear = (row.year || '').trim().toLowerCase();
+    const rowSem = (row.semester || '').trim().toLowerCase();
+
+    const nameOrCodeMatches =
+      (rowSubject && rowSubject === targetSubjectName) ||
+      (targetCode && rowCode && rowCode === targetCode);
+
+    if (!nameOrCodeMatches) continue;
+    if (rowDept && rowDept !== targetDept) continue;
+    if (rowYear && rowYear !== targetYear) continue;
+    if (rowSem && rowSem !== targetSem) continue;
+
+    const examKey = (row.exam_type || 'Midterm').trim() || 'Midterm';
+    const topicKey = (row.topic || 'General').trim() || 'General';
+
+    if (!examBuckets.has(examKey)) {
+      examBuckets.set(examKey, new Map());
+    }
+    const topicMap = examBuckets.get(examKey)!;
+    topicMap.set(topicKey, (topicMap.get(topicKey) ?? 0) + (row.files_count ?? 0));
+  }
+
+  const examOrder = (label: string) => {
+    const lower = label.toLowerCase();
+    if (lower === 'midterm') return 0;
+    if (lower === 'final') return 1;
+    return 2;
+  };
+
+  const sortedExamEntries = Array.from(examBuckets.entries()).sort(([a], [b]) => {
+    const orderDiff = examOrder(a) - examOrder(b);
+    return orderDiff !== 0 ? orderDiff : naturalCompare(a, b);
+  });
+
+  const examTopics: Record<string, TopicSummary[]> = {};
+  for (const [examName, topicMap] of sortedExamEntries) {
+    examTopics[examName] = Array.from(topicMap.entries())
+      .sort(([a], [b]) => naturalCompare(a, b))
+      .map(([topic, filesCount]) => ({ topic, filesCount }));
+  }
+
+  return {
+    subject: matchedSubject,
+    examTopics,
+  };
+}
+
+function stripCodeContentFromMaterials(items: NoteMaterialItem[]): NoteMaterialItem[] {
+  return items.map((item) => (item.codeContent === null ? item : { ...item, codeContent: null }));
+}
+
+function sortMaterials(items: NoteMaterialItem[]): NoteMaterialItem[] {
+  return [...items].sort((a, b) => {
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+/**
+ * Load cached file metadata for a single topic folder (`diu_topic_files_v1_<safeKey>`).
+ */
+export async function loadCachedTopicFiles(
+  descriptor: TopicCacheDescriptor
+): Promise<NoteMaterialItem[] | null> {
+  const key = getTopicCacheKey(descriptor);
+  const mem = memoryTopicFiles.get(key);
+  if (mem) return mem;
+
+  const cached = await loadCache<NoteMaterialItem[]>(key);
+  if (!cached || !Array.isArray(cached.data)) return null;
+
+  const clean = stripCodeContentFromMaterials(cached.data);
+  memoryTopicFiles.set(key, clean);
+  return clean;
+}
+
+/**
+ * Fetch fresh file metadata rows for a single topic folder from `public.submissions`
+ * (excluding `code_content`) and persist to `diu_topic_files_v1_<safeKey>`.
+ */
+export async function fetchTopicFiles({
+  subject,
+  examType,
+  topic,
+  forceRefresh = false,
+}: {
+  subject: CurriculumSubject;
+  examType: string;
+  topic: string;
+  forceRefresh?: boolean;
+}): Promise<NoteMaterialItem[]> {
+  const cacheKey = getTopicCacheKey({
+    department: subject.department,
+    year: subject.year,
+    semester: subject.semester,
+    subject: subject.title,
+    courseCode: subject.courseCode,
+    examType,
+    topic,
+  });
+
+  if (!forceRefresh) {
+    const inFlight = inFlightTopicFetches.get(cacheKey);
+    if (inFlight) return inFlight;
+  }
+
+  const request: Promise<NoteMaterialItem[]> = (async () => {
+    let query = supabase
+      .from('submissions')
+      .select(SUBMISSION_LIST_COLUMNS)
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (subject.courseCode) {
+      query = query.or(
+        `subject.eq.${quotePg(subject.title)},course_code.eq.${quotePg(subject.courseCode)}`
+      );
+    } else {
+      query = query.eq('subject', subject.title);
+    }
+
+    if (examType.trim().toLowerCase() === 'midterm') {
+      query = query.or(`exam_type.eq.${quotePg(examType)},exam_type.is.null,exam_type.eq.""`);
+    } else {
+      query = query.eq('exam_type', examType);
+    }
+
+    if (topic.trim().toLowerCase() === 'general') {
+      query = query.or(`topic.eq.${quotePg(topic)},topic.is.null,topic.eq.""`);
+    } else {
+      query = query.eq('topic', topic);
+    }
+
+    const { data, error } = await withTimeout(
+      query,
+      15000,
+      'Timed out while loading topic files.'
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const targetDept = subject.department.trim().toLowerCase();
+    const targetYear = subject.year.trim().toLowerCase();
+    const targetSem = subject.semester.trim().toLowerCase();
+
+    const rows = ((data || []) as unknown as SubmissionRow[]).filter((sub) => {
+      const subDept = (sub.department || '').trim().toLowerCase();
+      const subYear = (sub.year || '').trim().toLowerCase();
+      const subSem = (sub.semester || '').trim().toLowerCase();
+      if (subDept && subDept !== targetDept) return false;
+      if (subYear && subYear !== targetYear) return false;
+      if (subSem && subSem !== targetSem) return false;
+      return true;
+    });
+
+    const mapped = stripCodeContentFromMaterials(sortMaterials(rows.map(mapSubmissionToMaterial)));
+    memoryTopicFiles.set(cacheKey, mapped);
+    await saveCache(cacheKey, mapped);
+    return mapped;
+  })().finally(() => {
+    if (inFlightTopicFetches.get(cacheKey) === request) {
+      inFlightTopicFetches.delete(cacheKey);
+    }
+  });
+
+  inFlightTopicFetches.set(cacheKey, request);
+  return request;
+}
+
+/**
+ * Silently prefetch and cache the first few topic file lists for a subject with limited concurrency.
+ */
+export async function prefetchSubjectTopics(
+  subject: CurriculumSubject,
+  examTopics: Record<string, TopicSummary[]>,
+  maxTopics = 4,
+  concurrency = 2
+): Promise<void> {
+  const queue: { examType: string; topic: string }[] = [];
+  for (const [examType, topics] of Object.entries(examTopics)) {
+    for (const entry of topics) {
+      queue.push({ examType, topic: entry.topic });
+      if (queue.length >= maxTopics) break;
+    }
+    if (queue.length >= maxTopics) break;
+  }
+
+  if (queue.length === 0) return;
+
+  let cursor = 0;
+  const workerCount = Math.min(concurrency, queue.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < queue.length) {
+      const next = queue[cursor++];
+      if (!next) break;
+      try {
+        await fetchTopicFiles({
+          subject,
+          examType: next.examType,
+          topic: next.topic,
+        });
+      } catch {
+        // Silent best-effort background prefetch
+      }
+    }
+  });
+
+  await Promise.all(workers);
 }
 
 /**
@@ -443,6 +1011,9 @@ export function mapSubmissionToMaterial(sub: SubmissionRow): NoteMaterialItem {
     upvotesCount: sub.upvotes_count ?? 0,
     authorName: sub.profiles?.full_name ?? null,
     courseCode: sub.course_code ?? null,
+    department: sub.department ?? null,
+    year: sub.year ?? null,
+    semester: sub.semester ?? null,
     topic: (sub.topic || 'General').trim() || 'General',
     examType: (sub.exam_type || 'Midterm').trim() || 'Midterm',
     subjectTitle: sub.subject || sub.course_code || 'Notes',
@@ -559,35 +1130,39 @@ export async function getSubjectMaterials(
 }
 
 /**
- * Resolve a single submission by ID (from memory/AsyncStorage cache first, then Supabase).
+ * Resolve a single submission by ID.
+ * Fetches full detail (including `code_content` on demand) when needed for viewing.
  */
 export async function getSubmissionById(id: string): Promise<SubmissionRow | null> {
   if (!id) return null;
 
+  const memDetail = memorySubmissionDetails.get(id);
+  if (memDetail) {
+    return memDetail;
+  }
+
+  const { data, error } = await withTimeout(
+    supabase
+      .from('submissions')
+      .select(SUBMISSION_DETAIL_COLUMNS)
+      .eq('id', id)
+      .single(),
+    15000,
+    'Timed out while loading resource details.'
+  );
+
+  if (!error && data) {
+    const row = data as unknown as SubmissionRow;
+    memorySubmissionDetails.set(id, row);
+    return row;
+  }
+
   if (memorySubmissions) {
     const hit = memorySubmissions.find((s) => s.id === id);
-    if (hit) return hit;
+    if (hit && !isCodeFileType(hit.file_type)) return hit;
   }
 
-  try {
-    const cachedRaw = await AsyncStorage.getItem(CACHE_SUBMISSIONS_KEY);
-    if (cachedRaw) {
-      const cached = JSON.parse(cachedRaw) as SubmissionRow[];
-      const hit = cached.find((s) => s.id === id);
-      if (hit) return hit;
-    }
-  } catch {
-    // Ignore cache read error
-  }
-
-  const { data, error } = await supabase
-    .from('submissions')
-    .select('*, profiles!submissions_user_id_fkey(full_name)')
-    .eq('id', id)
-    .single();
-
-  if (error || !data) return null;
-  return data as SubmissionRow;
+  return null;
 }
 
 export function getDistinctDepartments(subjects: SubjectRow[]): string[] {
@@ -600,11 +1175,33 @@ export function getDistinctDepartments(subjects: SubjectRow[]): string[] {
   return Array.from(set);
 }
 
-export function invalidateNotesCache(): void {
+export async function invalidateNotesCache(topicDescriptor?: TopicCacheDescriptor): Promise<void> {
   memorySubjects = null;
   memorySubmissions = null;
+  memoryTaxonomyPayload = null;
+  memorySubmissionDetails.clear();
   inFlightFetchAll = null;
   inFlightFetchSubmissions = null;
+  inFlightFetchTaxonomy = null;
+
+  const removals: Promise<unknown>[] = [
+    removeCache(ARCHIVE_TAXONOMY_CACHE_KEY),
+    AsyncStorage.removeItem(CACHE_SUBJECTS_KEY).catch(() => {}),
+    AsyncStorage.removeItem(CACHE_SUBMISSIONS_KEY).catch(() => {}),
+  ];
+
+  if (topicDescriptor) {
+    const topicKey = getTopicCacheKey(topicDescriptor);
+    memoryTopicFiles.delete(topicKey);
+    inFlightTopicFetches.delete(topicKey);
+    removals.push(removeCache(topicKey));
+  } else {
+    memoryTopicFiles.clear();
+    inFlightTopicFetches.clear();
+    removals.push(clearTopicFileCaches());
+  }
+
+  await Promise.all(removals);
 }
 
 export async function fetchUserUpvotes(userId: string | null | undefined): Promise<Set<string>> {
@@ -655,6 +1252,26 @@ export async function toggleSubmissionUpvote(
         : s
     );
     AsyncStorage.setItem(CACHE_SUBMISSIONS_KEY, JSON.stringify(memorySubmissions)).catch(() => {});
+  }
+
+  const cachedDetail = memorySubmissionDetails.get(submissionId);
+  if (cachedDetail) {
+    memorySubmissionDetails.set(submissionId, {
+      ...cachedDetail,
+      upvotes_count: Math.max(0, (cachedDetail.upvotes_count ?? 0) + delta),
+    });
+  }
+
+  for (const [cacheKey, items] of memoryTopicFiles.entries()) {
+    if (items.some((item) => item.id === submissionId)) {
+      const updated = items.map((item) =>
+        item.id === submissionId
+          ? { ...item, upvotesCount: Math.max(0, item.upvotesCount + delta) }
+          : item
+      );
+      memoryTopicFiles.set(cacheKey, updated);
+      saveCache(cacheKey, updated).catch(() => {});
+    }
   }
 
   return !currentlyUpvoted;
@@ -708,9 +1325,7 @@ export async function deleteSubmission({
 export async function fetchPinnedSubmissions(): Promise<SubmissionRow[]> {
   const { data, error } = await supabase
     .from('submissions')
-    .select(
-      'id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, code_content, is_pinned, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name)'
-    )
+    .select(SUBMISSION_LIST_COLUMNS)
     .eq('is_pinned', true)
     .order('created_at', { ascending: false });
 
@@ -747,7 +1362,7 @@ export async function fetchUserPinnedNotes(userId: string | null | undefined): P
   const { data, error } = await supabase
     .from('pinned_notes')
     .select(
-      'created_at, submissions!inner(id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, code_content, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name))'
+      'created_at, submissions!inner(id, user_id, title, course_code, description, file_type, r2_key, file_size_bytes, upvotes_count, downloads_count, created_at, department, year, semester, subject, exam_type, topic, profiles!submissions_user_id_fkey(full_name))'
     )
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
@@ -873,7 +1488,7 @@ export async function fetchUserSubmissions(
 
   const { data, error } = await supabase
     .from('submissions')
-    .select('*, profiles!submissions_user_id_fkey(full_name)')
+    .select(SUBMISSION_LIST_COLUMNS)
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
@@ -881,5 +1496,5 @@ export async function fetchUserSubmissions(
     throw new Error(error.message);
   }
 
-  return (data || []) as SubmissionRow[];
+  return (data || []) as unknown as SubmissionRow[];
 }

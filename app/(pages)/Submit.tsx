@@ -33,13 +33,13 @@ import { AppButton } from '../../appDesign/button';
 import Header, { useHeaderHeight } from '../../appDesign/header.js';
 import { BentoLoader } from '../../appDesign/loader';
 import { Mountain, Tree } from '../../appDesign/texts';
+import { useArchiveTaxonomy } from '../../logic/ArchiveTaxonomyProvider';
 import { useAuth } from '../../logic/AuthProvider';
 import { useAppTheme } from '../../logic/ThemeProvider';
 import {
-    fetchSubjectsAndSubmissions,
+    fetchArchiveTaxonomy,
     formatFileSize,
     getDistinctDepartments,
-    invalidateNotesCache,
     isCodeFileType,
     SubjectRow,
 } from '../../services/notesService';
@@ -104,11 +104,12 @@ export default function SubmitScreen() {
     const headerHeight = useHeaderHeight();
     const insets = useSafeAreaInsets();
     const { colors } = useAppTheme();
+    const { subjects: sharedSubjects, invalidateAndRefresh } = useArchiveTaxonomy();
     const { user, session, initialized, canUpload, isNonDiuUser, signInWithGoogle, refreshProfile, authLoading } =
         useAuth();
 
-    const [subjectsList, setSubjectsList] = useState<SubjectRow[]>([]);
-    const [isFetchingData, setIsFetchingData] = useState(true);
+    const [subjectsList, setSubjectsList] = useState<SubjectRow[]>(sharedSubjects);
+    const [isFetchingData, setIsFetchingData] = useState(sharedSubjects.length === 0);
     const [isUploading, setIsUploading] = useState(false);
 
     const [department, setDepartment] = useState<string>('');
@@ -133,10 +134,15 @@ export default function SubmitScreen() {
     const [onSelectCallback, setOnSelectCallback] = useState<(opt: PickerOption<any>) => void>(() => () => {});
 
     useEffect(() => {
+        if (sharedSubjects.length > 0) {
+            setSubjectsList(sharedSubjects);
+            setIsFetchingData(false);
+            return;
+        }
         let mounted = true;
         const load = async () => {
             try {
-                const { subjects } = await fetchSubjectsAndSubmissions();
+                const { subjects } = await fetchArchiveTaxonomy();
                 if (mounted) setSubjectsList(subjects);
             } catch {
                 Alert.alert('Connection Error', 'Could not load subjects from Supabase.');
@@ -148,7 +154,7 @@ export default function SubmitScreen() {
         return () => {
             mounted = false;
         };
-    }, []);
+    }, [sharedSubjects]);
 
     const departmentOptions = useMemo(() => {
         return getDistinctDepartments(subjectsList).map((d) => ({ label: d, value: d }));
@@ -384,8 +390,18 @@ export default function SubmitScreen() {
                 if (insertError) throw new Error(insertError.message);
             }
 
-            invalidateNotesCache();
-            await Promise.all([fetchSubjectsAndSubmissions(true).catch(() => {}), refreshProfile()]);
+            await Promise.all([
+                invalidateAndRefresh({
+                    department,
+                    year,
+                    semester,
+                    subject: selectedSubject.subject_name,
+                    courseCode: selectedSubject.course_code,
+                    examType,
+                    topic: cleanTopic,
+                }),
+                refreshProfile(),
+            ]);
 
             Alert.alert('Upload Successful', 'Your resource is now live for students to browse!', [
                 {
